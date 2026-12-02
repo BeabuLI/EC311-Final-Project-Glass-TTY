@@ -9,7 +9,7 @@ module tt_um_vga_example (
     input  wire       rst_n
 );
     localparam width = 640, height = 480;
-    localparam binnumber = 32;
+    localparam binnumber = 10;
     localparam binwidth  = 600 / binnumber;
     localparam IDXW      = $clog2(binnumber);
 
@@ -48,10 +48,12 @@ module tt_um_vga_example (
         .heights(heights_db), .new_data(new_data));
 
     // ---- frame snapshot: take new data only between frames ----
-    reg [binnumber*6-1:0] heights = 0;
-    always @(posedge clk)
-        if (x0 == 10'd0 && y0 == 10'd480)
-            heights <= heights_db;
+    //reg [binnumber*6-1:0] heights = 0;
+    //always @(posedge clk)
+    //    if (x0 == 10'd0 && y0 == 10'd480)
+    //        heights <= heights_db;
+    wire [binnumber*6-1:0] heights;
+    assign heights=heights_db;
 
     // ---- border and axis ----
     wire border = (x0 < 5) || (x0 >= width - 5) || (y0 < 5) || (y0 >= height - 5);
@@ -73,18 +75,21 @@ module tt_um_vga_example (
     wire on_label;
     axis_labels u_labels (.x(x), .y(y), .on_label(on_label));
 
-    // ---- moving dot ----
+    //draw barheight
+   
     reg [5:0] k = 6'd0;
-    always @(posedge clk)
-        if (dot_tick) k <= (k < binnumber) ? k + 1'b1 : 6'd0;
-
-    // ---- colors ----
     reg [1:0] R, G, B;
     always @(posedge clk) begin
-        R <= (active && (x_axis || (|bin)) && !border || (x == 40 + k && y == 40)) ? 2'b10 : 2'b00;
-        B <= (active && border || on_label)                                         ? 2'b10 : 2'b00;
-        G <= (active && (border || on_label))                                       ? 2'b01 : 2'b00;
+      if (tick)
+        if (k<binnumber)
+          k <= k + 1;
+        else k <=0;
+        R <= (active && (x_axis || (|bin)) && (!border) || (x==40+k && y==40)) ? 2'b10 : 2'b00;
+        B <= (active && border || on_label)           ? 2'b10 : 2'b00;
+        G <= (active && (border || on_label))            ? 2'b01 : 2'b00;
     end
+    
+
 
     // ---- outputs ----
     assign uo_out  = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
