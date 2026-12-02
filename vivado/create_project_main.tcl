@@ -26,6 +26,7 @@ add_files -norecurse [list \
   [file join $rtl_dir font_rom.v] \
   [file join $rtl_dir spectrum_view.v] \
   [file join $rtl_dir spectrum_frame_buf.v] \
+  [file join $rtl_dir power_to_db.v] \
   [file join $rtl_dir splash_rom.v] \
   [file join $rtl_dir splash.hex] \
   [file join $rtl_dir font8x8.hex] \

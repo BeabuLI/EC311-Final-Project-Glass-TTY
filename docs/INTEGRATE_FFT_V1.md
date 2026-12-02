@@ -32,6 +32,8 @@ git diff --quiet origin/FFT-V1 -- rtl/fft_audio_top.sv rtl/fft_spectrum.sv \
 | Path | Change |
 |------|--------|
 | `rtl/spectrum_frame_buf.v` | **New** consumer of his `band_*` handshake → 6-bit heights |
+| `rtl/power_to_db.v` | From `origin/ly`: log/dB scale (replaces crude MSB height) |
+| `frequency_display/*` | Ly’s reference VGA+fake_power+power_to_db tree |
 | `rtl/spectrum_view.v` | Accept `live` + `live_heights`; 32 bins to match `NUM_BANDS` |
 | `rtl/nexys_a7_vga_top.v` | Instantiate his `fft_audio_top` + frame buf |
 | `rtl/nexys_a7_main_top.v` | Mic / SW0 ports |

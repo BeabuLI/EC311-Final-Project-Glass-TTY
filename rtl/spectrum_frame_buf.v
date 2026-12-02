@@ -2,11 +2,13 @@
 `default_nettype none
 
 // Thin consumer for Tim's fft_audio_top band stream (FFT-V1 interface unchanged).
-// Assembles one complete frame, scales 64-bit powers to 6-bit bar heights.
+// Height scaling uses Ly's power_to_db (log/dB) instead of a crude MSB index.
 // band_ready is held high so the mic FIFO is not stalled (see spectrum_interface.md).
 module spectrum_frame_buf #(
-    parameter integer NUM_BANDS = 32,
-    parameter USE_FILTERED = 1  // 1 = filtered_power, 0 = original_power
+    parameter integer NUM_BANDS   = 32,
+    parameter USE_FILTERED        = 1,   // 1 = filtered_power, 0 = original_power
+    parameter integer FLOOR       = 160, // Ly power_to_db noise floor (log2q units)
+    parameter integer RANGE_SHIFT = 1    // Ly dB range (~48 dB full scale when 1)
 ) (
     input  wire        clk,
     input  wire        rst,             // active-high (VGA top rst)
@@ -16,53 +18,40 @@ module spectrum_frame_buf #(
     input  wire [63:0] filtered_power,
     input  wire        band_valid,
     output wire        band_ready,
-    input  wire        frame_last,
+    input  wire        frame_last,      // unused for publish (Ly counts NBINS); kept for API
     input  wire        data_reset,
     input  wire        data_error,
     // display
-    output reg  [NUM_BANDS*6-1:0] heights = {(NUM_BANDS*6){1'b0}},
-    output reg         frame_pulse = 1'b0,
+    output wire [NUM_BANDS*6-1:0] heights,
+    output wire        frame_pulse,     // Ly new_data: full set ready
     output wire        error_sticky
 );
     assign band_ready   = 1'b1;
     assign error_sticky = data_error;
 
-    reg [NUM_BANDS*6-1:0] scratch = {(NUM_BANDS*6){1'b0}};
-
-    function automatic [5:0] power_to_height(input [63:0] p);
-        integer i;
-        begin
-            power_to_height = 6'd0;
-            for (i = 0; i < 64; i = i + 1)
-                if (p[i]) power_to_height = i[5:0];
-        end
-    endfunction
+    localparam IDXW = (NUM_BANDS > 1) ? $clog2(NUM_BANDS) : 1;
 
     wire [63:0] power_sel = USE_FILTERED ? filtered_power : original_power;
-    wire [5:0]  h_now     = power_to_height(power_sel);
-    wire        accept    = band_valid && band_ready;
     wire        kill      = rst || data_reset;
+    wire        accept    = band_valid && band_ready;
 
-    reg [NUM_BANDS*6-1:0] scratch_next;
-    always @(*) begin
-        scratch_next = scratch;
-        if (accept && (band_index < NUM_BANDS))
-            scratch_next[band_index*6 +: 6] = h_now;
-    end
+    // Ly's converter: (valid, idx, power[63:0]) -> packed 6-bit dB heights
+    power_to_db #(
+        .NBINS      (NUM_BANDS),
+        .FLOOR      (FLOOR),
+        .RANGE_SHIFT(RANGE_SHIFT)
+    ) u_db (
+        .clk        (clk),
+        .rst        (kill),
+        .power_valid(accept),
+        .bin_idx    (band_index[IDXW-1:0]),
+        .power_in   (power_sel),
+        .heights    (heights),
+        .new_data   (frame_pulse)
+    );
 
-    always @(posedge clk) begin
-        frame_pulse <= 1'b0;
-        if (kill) begin
-            scratch <= {(NUM_BANDS*6){1'b0}};
-            if (rst) heights <= {(NUM_BANDS*6){1'b0}};
-        end else if (accept) begin
-            scratch <= scratch_next;
-            if (frame_last) begin
-                heights     <= scratch_next;
-                frame_pulse <= 1'b1;
-            end
-        end
-    end
+    // frame_last reserved for future double-buffer sync with Tim's framing
+    wire _unused_frame_last = frame_last;
 endmodule
 
 `default_nettype wire
