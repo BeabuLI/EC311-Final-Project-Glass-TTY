@@ -1,8 +1,11 @@
 # Vivado setup — Nexys A7
 
-Top: `nexys_a7_top`  
-Constraints: `nexys_a7_tty.xdc`  
 Part: **`xc7a100tcsg324-1`** (A7-100T) or **`xc7a50tcsg324-1`** (A7-50T)
+
+**Integrated TTY + graph + Tim FFT (this branch): use `create_project_main.tcl`.**  
+Top must be **`nexys_a7_main_top`** (not `nexys_a7_top`). Constraints: `nexys_a7_main.xdc`.
+
+Composite-only / VGA-only tops are documented below for older flows.
 
 ## 1. Create project
 

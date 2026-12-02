@@ -16,7 +16,7 @@ module ntsc_timing #(
     input  wire       clk,
     input  wire       rst,
     output reg  [9:0] x,            // 0 .. active_width-1 while active
-    output reg  [9:0] y,            // scanline 0 .. LINES-1
+    output wire [9:0] y,            // scanline 0 .. LINES-1 (wire: driven by assign)
     output wire       hsync,
     output wire       vsync,
     output wire       hblank,
@@ -34,7 +34,7 @@ module ntsc_timing #(
     reg        in_active_region;
 
     assign line_cycle = cyc;
-    assign y = line;
+    assign y = line;  // must be wire, not reg (Vivado: concurrent assign to non-net)
 
     wire first_half = (cyc < (CYCLES_PER_LINE / 2));
 
