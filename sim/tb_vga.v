@@ -5,10 +5,12 @@ module tb_vga;
     wire [3:0] r, g, b;
     wire hs, vs;
     wire [15:0] led;
+    wire aud_pwm, aud_sd;
     always #5 clk = ~clk;
 
-    nexys_a7_vga_top dut (
-        .CLK100MHZ(clk), .CPU_RESETN(rstn), .BTNC(1'b0), .UART_TXD_IN(rx), .PS2_CLK(1'b1), .PS2_DATA(1'b1), .SW15(1'b0),
+    nexys_a7_vga_top #(.LIVE_SPECTRUM(0)) dut (
+        .CLK100MHZ(clk), .CPU_RESETN(rstn), .BTNC(1'b0), .UART_TXD_IN(rx), .PS2_CLK(1'b1), .PS2_DATA(1'b1),
+        .SW0(1'b0), .SW15(1'b0), .MIC_DATA(1'b0), .AUD_PWM(aud_pwm), .AUD_SD(aud_sd),
         .VGA_R(r), .VGA_G(g), .VGA_B(b), .VGA_HS(hs), .VGA_VS(vs), .LED(led)
     );
 
@@ -24,7 +26,7 @@ module tb_vga;
     always @(posedge clk) if (g == 4'hF) white = white + 1;
 
     initial begin
-        dut.splash = 1'b0;               // skip the 25 s boot splash in sim
+        dut.splash = 1'b0;               // skip the 8 s boot splash in sim
         repeat (10) @(posedge clk); rstn = 1;
         repeat (1100) @(posedge clk);       // clear sweep
         send("H");

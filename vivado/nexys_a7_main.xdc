@@ -61,6 +61,10 @@ set_property -dict { PACKAGE_PIN J5 IOSTANDARD LVCMOS33 } [get_ports MIC_CLK]
 set_property -dict { PACKAGE_PIN H5 IOSTANDARD LVCMOS33 } [get_ports MIC_DATA]
 set_property -dict { PACKAGE_PIN F5 IOSTANDARD LVCMOS33 } [get_ports MIC_LRSEL]
 
+## Mono audio jack (boot chime)
+set_property -dict { PACKAGE_PIN A11 IOSTANDARD LVCMOS33 } [get_ports AUD_PWM]
+set_property -dict { PACKAGE_PIN D12 IOSTANDARD LVCMOS33 } [get_ports AUD_SD]
+
 ## Graph logic only updates on the 25 MHz pixel enable -> 4-cycle paths
 set_multicycle_path -setup 4 -from [get_cells -hier -filter {NAME =~ *hc_reg* || NAME =~ *vc_reg* || NAME =~ *u_spec/*}] -to [get_cells -hier -filter {NAME =~ *u_spec/*}]
 set_multicycle_path -hold 3  -from [get_cells -hier -filter {NAME =~ *hc_reg* || NAME =~ *vc_reg* || NAME =~ *u_spec/*}] -to [get_cells -hier -filter {NAME =~ *u_spec/*}]

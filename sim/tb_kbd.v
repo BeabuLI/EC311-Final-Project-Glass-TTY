@@ -3,9 +3,11 @@
 module tb_kbd;
     reg clk = 0, rstn = 0, rx = 1, kclk = 1, kdat = 1;
     always #5 clk = ~clk;
-    wire [3:0] r, g, b; wire hs, vs; wire [15:0] led;
-    nexys_a7_main_top d (.CLK100MHZ(clk), .CPU_RESETN(rstn), .BTNC(1'b0),
-        .UART_TXD_IN(rx), .PS2_CLK(kclk), .PS2_DATA(kdat), .SW15(1'b0),
+    wire [3:0] r, g, b; wire hs, vs; wire [15:0] led; wire aud_pwm, aud_sd;
+    // LIVE_SPECTRUM=0: terminal test only, no xfft IP needed for iverilog.
+    nexys_a7_main_top #(.LIVE_SPECTRUM(0)) d (.CLK100MHZ(clk), .CPU_RESETN(rstn), .BTNC(1'b0),
+        .UART_TXD_IN(rx), .PS2_CLK(kclk), .PS2_DATA(kdat), .SW0(1'b0), .SW15(1'b0),
+        .AUD_PWM(aud_pwm), .AUD_SD(aud_sd),
         .VGA_R(r), .VGA_G(g), .VGA_B(b), .VGA_HS(hs), .VGA_VS(vs), .LED(led));
 
     task ps2(input [7:0] c); integer k; reg [10:0] f; begin
@@ -45,6 +47,15 @@ module tb_kbd;
     end endtask
     task expect_graph(input v); begin
         if (d.u_text.graph_on !== v) begin $display("FAIL graph_on=%b want %b", d.u_text.graph_on, v); errors = errors + 1; end
+    end endtask
+    task expect_filter(input hp); begin
+        if (d.u_text.filter_hp !== hp) begin $display("FAIL filter_hp=%b want %b", d.u_text.filter_hp, hp); errors = errors + 1; end
+    end endtask
+    task expect_src(input f); begin
+        if (d.u_text.show_filt !== f) begin $display("FAIL show_filt=%b want %b", d.u_text.show_filt, f); errors = errors + 1; end
+    end endtask
+    task expect_full(input v); begin
+        if (d.u_text.full_graph !== v) begin $display("FAIL full_graph=%b want %b", d.u_text.full_graph, v); errors = errors + 1; end
     end endtask
 
     initial begin
@@ -94,7 +105,16 @@ module tb_kbd;
         uarts("abc"); uart(8'h0D); uarts("clear"); uart(8'h0D);
         expect_cur(0, 0); expect_row(4, "        ");
 
-        if (errors == 0) $display("PASS kbd: insert, delete, backspace-up, xaviersobased, graph, Ctrl+F, clear");
+        // filter/display commands
+        uarts("hp"); uart(8'h0D);   expect_filter(1'b1);
+        uarts("lp"); uart(8'h0D);   expect_filter(1'b0);
+        uarts("raw"); uart(8'h0D);  expect_src(1'b0);
+        uarts("filt"); uart(8'h0D); expect_src(1'b1);
+        uarts("full"); uart(8'h0D); expect_full(1'b1);
+        uarts("win"); uart(8'h0D);  expect_full(1'b0);
+        uarts("HP"); uart(8'h0D);   expect_filter(1'b1);   // case-insensitive
+
+        if (errors == 0) $display("PASS kbd: insert, delete, backspace-up, xaviersobased, graph, Ctrl+F, clear, lp/hp/raw/filt/full/win");
         $finish;
     end
 endmodule

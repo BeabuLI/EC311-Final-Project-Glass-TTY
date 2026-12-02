@@ -3,15 +3,17 @@
 
 // Nexys A7 VGA terminal: USB keyboard (PS/2 via onboard PIC24) and/or USB-UART
 //   -> 32x20 text -> 640x480@60 VGA.
-// Boot: splash image for SPLASH_FRAMES (25 s) after the FPGA is configured.
-// Graph: "graph" command opens the spectrum in the bottom 3/4 (Ctrl+F closes);
-//        SW15 up shows it full-screen.
+// Boot: splash image for SPLASH_FRAMES (8 s) after the FPGA is configured.
+// Graph: "graph" opens the spectrum in the bottom 3/4 (Ctrl+F closes);
+//        "full" / "win" toggle full-screen spectrum (replaces SW15).
+// Filter: "lp" / "hp" select Tim bank0/bank1 (replaces SW0);
+//         "raw" / "filt" show original vs filtered band powers.
 // Audio: Tim's FFT-V1 fft_audio_top (unchanged) -> spectrum_frame_buf -> spectrum_view.
 // Layout (physical pixels): glyph 8x8 font drawn 2x = 16x16, cell 18x20
 // (2 px between letters, 4 px between lines). Text block 576x400 centered
 // with 32 px side / 40 px top+bottom margins so CRT overscan doesn't eat it.
 module nexys_a7_vga_top #(
-    parameter SPLASH_FRAMES = 1500,                // 25 s at 60 Hz
+    parameter SPLASH_FRAMES = 480,                 // 8 s at 60 Hz
     parameter LIVE_SPECTRUM = 1                    // 1 = Tim FFT, 0 = fake LFSR only
 ) (
     input  wire        CLK100MHZ,   // E3
@@ -20,11 +22,13 @@ module nexys_a7_vga_top #(
     input  wire        UART_TXD_IN, // C4  PC -> FPGA
     input  wire        PS2_CLK,     // F4  USB HOST keyboard (via PIC24)
     input  wire        PS2_DATA,    // B2
-    input  wire        SW0,         // J15 Tim high-pass select
-    input  wire        SW15,        // V10 full-screen graph
+    input  wire        SW0,         // J15 kept for XDC; unused (use "lp"/"hp")
+    input  wire        SW15,        // V10 kept for XDC; unused (use "full"/"win")
     input  wire        MIC_DATA,    // H5 onboard PDM mic
     output wire        MIC_CLK,     // J5
     output wire        MIC_LRSEL,   // F5
+    output wire        AUD_PWM,     // A11 mono audio (boot chime)
+    output wire        AUD_SD,      // D12 audio amp shutdown (1 = on)
     output wire [3:0]  VGA_R,
     output wire [3:0]  VGA_G,
     output wire [3:0]  VGA_B,
@@ -35,6 +39,9 @@ module nexys_a7_vga_top #(
     localparam X0 = 32, Y0 = 40;          // text block origin
     localparam CW = 18, CH = 20;          // cell size
     localparam NC = 32, NR = 20;          // columns, rows
+
+    // SW0/SW15 kept for XDC pin compatibility; commands replace them.
+    wire _unused_sw = SW0 ^ SW15;
 
     wire clk = CLK100MHZ;
     wire rst = ~CPU_RESETN | BTNC;
@@ -103,22 +110,29 @@ module nexys_a7_vga_top #(
     wire [3:0] sp_r, sp_g, sp_b;
     splash_rom u_splash (.clk(clk), .hc(hc), .vc(vc), .r(sp_r), .g(sp_g), .b(sp_b));
 
+    // Boot chime on the audio jack, played once while the splash is up.
+    boot_chime u_chime (
+        .clk(clk), .rst(rst), .start(splash),
+        .aud_pwm(AUD_PWM), .aud_sd(AUD_SD)
+    );
+
     wire [7:0] term_data  = kb_valid ? kb_data : rx_data;
     wire       term_valid = (kb_valid | rx_valid) & ~splash;   // ignore keys during splash
 
     reg uart_seen = 1'b0;
     always @(posedge clk) if (rx_valid) uart_seen <= ~uart_seen;
 
-    // ---- text RAM + cursor ----
+    // ---- text RAM + cursor + spectrum/filter command regs ----
     wire [4:0] cursor_col, cursor_row;
     wire [7:0] ch;
-    wire       graph_on;
+    wire       graph_on, filter_hp, show_filt, full_graph;
     vga_terminal #(.ROWS(NR)) u_term (
         .clk(clk), .rst(rst),
         .rx_data(term_data), .rx_valid(term_valid),
         .rd_col(cx), .rd_row(cy), .rd_char(ch),
         .cursor_col(cursor_col), .cursor_row(cursor_row),
-        .graph_on(graph_on)
+        .graph_on(graph_on),
+        .filter_hp(filter_hp), .show_filt(show_filt), .full_graph(full_graph)
     );
 
     // ---- Tim FFT-V1 (modules unmodified) -> frame buf -> spectrum_view ----
@@ -140,7 +154,7 @@ module nexys_a7_vga_top #(
             .clk(clk),
             .reset_n(~rst),
             .mic_data(MIC_DATA),
-            .sw_highpass(SW0),
+            .sw_highpass(filter_hp),
             .mic_clk(MIC_CLK),
             .mic_lrsel(MIC_LRSEL),
             .band_index(band_index),
@@ -156,9 +170,10 @@ module nexys_a7_vga_top #(
             .data_error(data_error)
         );
 
-        spectrum_frame_buf #(.NUM_BANDS(32), .USE_FILTERED(1)) u_buf (
+        spectrum_frame_buf #(.NUM_BANDS(32)) u_buf (
             .clk(clk),
             .rst(rst),
+            .use_filtered(show_filt),
             .band_index(band_index),
             .original_power(original_power),
             .filtered_power(filtered_power),
@@ -185,11 +200,11 @@ module nexys_a7_vga_top #(
 
     wire [1:0] gR, gG, gB;
     spectrum_view u_spec (
-        .clk(clk), .ce(pix_ce), .x0(hc), .y0(vc), .active(active), .full(SW15),
+        .clk(clk), .ce(pix_ce), .x0(hc), .y0(vc), .active(active), .full(full_graph),
         .live(LIVE_SPECTRUM[0]), .live_heights(live_heights),
         .R(gR), .G(gG), .B(gB)
     );
-    wire spec_px = (SW15 | graph_on) && (|{gR, gG, gB});
+    wire spec_px = (full_graph | graph_on) && (|{gR, gG, gB});
 
     // ---- glyph raster: 16x16 glyph in the top-left of each 18x20 cell ----
     wire [7:0] font_row;
@@ -204,7 +219,7 @@ module nexys_a7_vga_top #(
     wire cursor_on = in_text && (cx == cursor_col) && (cy == cursor_row)
                   && (sx < 5'd16) && (sy == 5'd17 || sy == 5'd18) && frames[5];
 
-    wire text_px = active && !SW15 && (pixel_on || cursor_on);
+    wire text_px = active && !full_graph && (pixel_on || cursor_on);
 
     assign VGA_R = splash ? sp_r : spec_px ? {gR, gR} : text_px ? 4'hF : 4'h0;
     assign VGA_G = splash ? sp_g : spec_px ? {gG, gG} : text_px ? 4'hF : 4'h0;
@@ -212,12 +227,15 @@ module nexys_a7_vga_top #(
 
     assign LED[4:0]   = cursor_col;
     assign LED[5]     = frame_pulse | spec_error; // frame tick; sticky on if Tim data_error
-    assign LED[10:6]  = cursor_row;
+    assign LED[6]     = filter_hp;                // 1 = hp bank ("hp")
+    assign LED[7]     = show_filt;                // 1 = filtered_power ("filt")
+    assign LED[8]     = _unused_sw;               // tie SW0/SW15 into design
+    assign LED[10:9]  = cursor_row[1:0];
     assign LED[11]    = active;
     assign LED[12]    = kb_seen;
     assign LED[13]    = uart_seen;
     assign LED[14]    = graph_on;
-    assign LED[15]    = SW15;
+    assign LED[15]    = full_graph;
 endmodule
 
 `default_nettype wire

@@ -37,14 +37,17 @@ module spectrum_view (
                                (y0 < top + 5) || (y0 >= height - VB - 5));
     wire x_axis  = in_safe && (y == axis_y);
 
-    // ---- fake data path (unchanged idea; widened to 32 bins) ----
+    // ---- fake data path: only runs when live=0 (sim / no FFT IP) ----
     reg  [24:0] clk_cnt = 25'd0;
-    wire        tick = ce && (clk_cnt == 25'd2_999_999);
+    wire        tick = !live && ce && (clk_cnt == 25'd2_999_999);
     always @(posedge clk)
-        if (ce) clk_cnt <= (clk_cnt == 25'd2_999_999) ? 25'd0 : clk_cnt + 1'b1;
+        if (live)
+            clk_cnt <= 25'd0;
+        else if (ce)
+            clk_cnt <= (clk_cnt == 25'd2_999_999) ? 25'd0 : clk_cnt + 1'b1;
 
     wire [191:0] heights_data;
-    sv_fake_data u_fake (.clk(clk), .ce(ce), .tick(tick), .heights(heights_data));
+    sv_fake_data u_fake (.clk(clk), .ce(ce && !live), .tick(tick), .heights(heights_data));
 
     reg [191:0] heights = 192'd0;
     always @(posedge clk) begin

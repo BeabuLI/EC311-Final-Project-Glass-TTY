@@ -28,6 +28,7 @@ add_files -norecurse [list \
   [file join $rtl_dir spectrum_frame_buf.v] \
   [file join $rtl_dir power_to_db.v] \
   [file join $rtl_dir splash_rom.v] \
+  [file join $rtl_dir boot_chime.v] \
   [file join $rtl_dir splash.hex] \
   [file join $rtl_dir font8x8.hex] \
   [file join $rtl_dir fft_audio_top.sv] \
@@ -68,4 +69,4 @@ set_property top nexys_a7_main_top [current_fileset]
 update_compile_order -fileset sources_1
 
 puts "Project ready: $proj_dir/$proj_name.xpr  (top: nexys_a7_main_top)"
-puts "TTY + graph + Tim fft_audio_top. SW0=filter, SW15=full graph, mic on board."
+puts "TTY + graph + Tim fft_audio_top. Commands: lp/hp/raw/filt/full/win. Mic on board. Boot chime on AUD_PWM."

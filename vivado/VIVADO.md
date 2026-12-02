@@ -80,8 +80,10 @@ If the box rejects 640×480, fall back to the JB resistor DAC top.
 1. Vivado Tcl console: `cd <repo>/vivado` then `source create_project_main.tcl`
 2. Generate Bitstream → Hardware Manager → Program Device
 
-**Boot:** splash image (`rtl/splash.hex`) for 25 s after every programming / power-up.
-CPU_RESET doesn't replay it. Keys typed during the splash are ignored.
+**Boot:** splash image (`rtl/splash.hex`) for 8 s after every programming / power-up,
+plus a four-note ascending chime on the mono audio jack (`AUD_PWM`/`AUD_SD`, 3.5 mm).
+CPU_RESET doesn't replay either. Keys typed during the splash are ignored.
+Set `SPLASH_FRAMES` in `rtl/nexys_a7_vga_top.v` to change the duration (60 frames/s).
 To change the image: 640×480 PNG → `python tools/make_splash.py in.png rtl/splash.hex`
 (content must fit x 72–567, y 132–371).
 
@@ -96,9 +98,13 @@ To change the image: 640×480 PNG → `python tools/make_splash.py in.png rtl/sp
 | `clear` | wipe screen, cursor home |
 | `graph` | spectrum window in the bottom 3/4; text limited to 4 lines |
 | Ctrl+F | close the graph window |
+| `full` / `win` | full-screen spectrum / back to windowed graph |
+| `lp` / `hp` | Tim filter bank0 (LP) / bank1 (HP) — replaces SW0 |
+| `raw` / `filt` | show `original_power` / `filtered_power` bars |
 | `xaviersobased` | prints `yuuuh` below |
 
-**SW15 up:** spectrum full-screen. LED14 = graph window open, LED15 = SW15.
+Defaults: LP bank, filtered powers, windowed graph. SW0/SW15 pins are unused.
+LED6 = HP selected, LED7 = showing filtered, LED14 = graph window, LED15 = full.
 LED12 toggles per keyboard byte, LED13 per UART byte.
 
 Sims: `sim/tb_kbd.v` (editing + commands), `sim/tb_main.v` (renders frames), `sim/run_tb_vga.sh`.

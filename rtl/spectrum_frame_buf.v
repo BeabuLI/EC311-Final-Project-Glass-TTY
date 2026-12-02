@@ -6,12 +6,12 @@
 // band_ready is held high so the mic FIFO is not stalled (see spectrum_interface.md).
 module spectrum_frame_buf #(
     parameter integer NUM_BANDS   = 32,
-    parameter USE_FILTERED        = 1,   // 1 = filtered_power, 0 = original_power
     parameter integer FLOOR       = 160, // Ly power_to_db noise floor (log2q units)
     parameter integer RANGE_SHIFT = 1    // Ly dB range (~48 dB full scale when 1)
 ) (
     input  wire        clk,
     input  wire        rst,             // active-high (VGA top rst)
+    input  wire        use_filtered,    // 1 = filtered_power, 0 = original_power
     // Tim's fft_audio_top stream
     input  wire [7:0]  band_index,
     input  wire [63:0] original_power,
@@ -31,7 +31,7 @@ module spectrum_frame_buf #(
 
     localparam IDXW = (NUM_BANDS > 1) ? $clog2(NUM_BANDS) : 1;
 
-    wire [63:0] power_sel = USE_FILTERED ? filtered_power : original_power;
+    wire [63:0] power_sel = use_filtered ? filtered_power : original_power;
     wire        kill      = rst || data_reset;
     wire        accept    = band_valid && band_ready;
 

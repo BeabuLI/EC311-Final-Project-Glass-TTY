@@ -2,11 +2,11 @@
 `default_nettype none
 
 // Nexys A7 main top (Vivado top for create_project_main.tcl).
-//   Boot: 25 s splash.  Then the terminal (USB keyboard or PuTTY @115200).
+//   Boot: 8 s splash.  Then the terminal (USB keyboard or PuTTY @115200).
 //   "graph" opens the spectrum in the bottom 3/4, Ctrl+F closes it.
-//   SW15 up: spectrum full-screen.
-//   SW0: Tim FFT high-pass bank select. Mic: onboard PDM.
-//   LIVE_SPECTRUM=0 skips Tim FFT (fake LFSR) for sim without xfft IP.
+//   "full"/"win": full-screen spectrum vs window (SW15 unused).
+//   "lp"/"hp": Tim filter bank; "raw"/"filt": original vs filtered_power.
+//   Mic: onboard PDM. LIVE_SPECTRUM=0 skips Tim FFT (fake LFSR) for sim.
 module nexys_a7_main_top #(
     parameter LIVE_SPECTRUM = 1
 ) (
@@ -21,6 +21,8 @@ module nexys_a7_main_top #(
     input  wire        MIC_DATA,    // H5
     output wire        MIC_CLK,     // J5
     output wire        MIC_LRSEL,   // F5
+    output wire        AUD_PWM,     // A11 mono audio jack (boot chime)
+    output wire        AUD_SD,      // D12 audio amp enable
     output wire [3:0]  VGA_R,
     output wire [3:0]  VGA_G,
     output wire [3:0]  VGA_B,
@@ -33,6 +35,7 @@ module nexys_a7_main_top #(
         .UART_TXD_IN(UART_TXD_IN), .PS2_CLK(PS2_CLK), .PS2_DATA(PS2_DATA),
         .SW0(SW0), .SW15(SW15),
         .MIC_DATA(MIC_DATA), .MIC_CLK(MIC_CLK), .MIC_LRSEL(MIC_LRSEL),
+        .AUD_PWM(AUD_PWM), .AUD_SD(AUD_SD),
         .VGA_R(VGA_R), .VGA_G(VGA_G), .VGA_B(VGA_B), .VGA_HS(VGA_HS), .VGA_VS(VGA_VS),
         .LED(LED)
     );

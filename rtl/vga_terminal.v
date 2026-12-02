@@ -11,6 +11,9 @@
 //                 "clear"         -> wipes the screen, cursor home
 //                 "graph"         -> opens the graph window, text limited to
 //                                    GRAPH_ROWS lines (screen cleared)
+//                 "lp" / "hp"     -> low-pass / high-pass FFT filter bank
+//                 "raw" / "filt"  -> show original vs filtered band powers
+//                 "full" / "win"  -> full-screen spectrum vs windowed graph
 //   - Ctrl+F (0x06) closes the graph window.
 //   - Arrows: 0x11 up, 0x12 down, 0x13 left, 0x14 right (ps2_keyboard),
 //     or ANSI ESC [ A/B/C/D (PuTTY).
@@ -28,7 +31,10 @@ module vga_terminal #(
     output wire [7:0] rd_char,
     output reg  [4:0] cursor_col = 5'd0,
     output reg  [4:0] cursor_row = 5'd0,
-    output reg        graph_on   = 1'b0
+    output reg        graph_on   = 1'b0,
+    output reg        filter_hp  = 1'b0,  // 0=LP bank0, 1=HP bank1
+    output reg        show_filt  = 1'b1,  // 1=filtered_power, 0=original
+    output reg        full_graph = 1'b0   // 1=full-screen spectrum
 );
     localparam COLS = 32;
 
@@ -80,6 +86,44 @@ module vga_terminal #(
             default: cmd_g = " ";
         endcase
     endfunction
+    function [7:0] cmd_lp(input [4:0] k);     // "lp"
+        case (k)
+            5'd0: cmd_lp = "l"; 5'd1: cmd_lp = "p";
+            default: cmd_lp = " ";
+        endcase
+    endfunction
+    function [7:0] cmd_hp(input [4:0] k);     // "hp"
+        case (k)
+            5'd0: cmd_hp = "h"; 5'd1: cmd_hp = "p";
+            default: cmd_hp = " ";
+        endcase
+    endfunction
+    function [7:0] cmd_raw(input [4:0] k);    // "raw"
+        case (k)
+            5'd0: cmd_raw = "r"; 5'd1: cmd_raw = "a"; 5'd2: cmd_raw = "w";
+            default: cmd_raw = " ";
+        endcase
+    endfunction
+    function [7:0] cmd_filt(input [4:0] k);   // "filt"
+        case (k)
+            5'd0: cmd_filt = "f"; 5'd1: cmd_filt = "i";
+            5'd2: cmd_filt = "l"; 5'd3: cmd_filt = "t";
+            default: cmd_filt = " ";
+        endcase
+    endfunction
+    function [7:0] cmd_full(input [4:0] k);   // "full"
+        case (k)
+            5'd0: cmd_full = "f"; 5'd1: cmd_full = "u";
+            5'd2: cmd_full = "l"; 5'd3: cmd_full = "l";
+            default: cmd_full = " ";
+        endcase
+    endfunction
+    function [7:0] cmd_win(input [4:0] k);    // "win"
+        case (k)
+            5'd0: cmd_win = "w"; 5'd1: cmd_win = "i"; 5'd2: cmd_win = "n";
+            default: cmd_win = " ";
+        endcase
+    endfunction
     function [7:0] reply_char(input [4:0] k); // "yuuuh"
         case (k)
             5'd0: reply_char = "y"; 5'd1: reply_char = "u"; 5'd2: reply_char = "u";
@@ -93,20 +137,29 @@ module vga_terminal #(
     wire [4:0] row_next = (cursor_row >= row_last) ? 5'd0 : cursor_row + 5'd1;
 
     reg [9:0] ca  = 10'd0;                 // clear address
-    reg       mx  = 1'b0, mc = 1'b0, mg = 1'b0;   // command matches
+    reg       mx  = 1'b0, mc = 1'b0, mg = 1'b0;
+    reg       mlp = 1'b0, mhp = 1'b0, mraw = 1'b0, mfilt = 1'b0;
+    reg       mfull = 1'b0, mwin = 1'b0;
     reg [1:0] esc = 2'd0;                  // 0 idle, 1 got ESC, 2 got ESC[
     reg [7:0] pend = 8'h20;                // char being inserted
 
     wire [7:0] sl = lc(scan);
-    wire last_x = mx && sl == cmd_x(ci);
-    wire last_c = mc && sl == cmd_c(ci);
-    wire last_g = mg && sl == cmd_g(ci);
+    wire last_x    = mx    && sl == cmd_x(ci);
+    wire last_c    = mc    && sl == cmd_c(ci);
+    wire last_g    = mg    && sl == cmd_g(ci);
+    wire last_lp   = mlp   && sl == cmd_lp(ci);
+    wire last_hp   = mhp   && sl == cmd_hp(ci);
+    wire last_raw  = mraw  && sl == cmd_raw(ci);
+    wire last_filt = mfilt && sl == cmd_filt(ci);
+    wire last_full = mfull && sl == cmd_full(ci);
+    wire last_win  = mwin  && sl == cmd_win(ci);
 
     always @(posedge clk) begin
         we <= 1'b0;
         if (rst) begin
             st <= S_CLEAR; ca <= 0; esc <= 0;
             cursor_col <= 0; cursor_row <= 0; graph_on <= 1'b0;
+            filter_hp <= 1'b0; show_filt <= 1'b1; full_graph <= 1'b0;
         end else case (st)
             S_CLEAR: begin
                 we <= 1'b1; wa <= ca; wd <= 8'h20;
@@ -136,6 +189,8 @@ module vga_terminal #(
                     8'h0D, 8'h0A: begin
                         st <= S_CHECK; srow <= cursor_row; ci <= 0;
                         mx <= 1'b1; mc <= 1'b1; mg <= 1'b1;
+                        mlp <= 1'b1; mhp <= 1'b1; mraw <= 1'b1; mfilt <= 1'b1;
+                        mfull <= 1'b1; mwin <= 1'b1;
                     end
                     8'h08, 8'h7F: begin
                         if (cursor_col != 0) begin                 // delete + pull left
@@ -196,12 +251,24 @@ module vga_terminal #(
 
             // Enter: compare the whole row against each command + trailing spaces
             S_CHECK: begin
-                if (sl != cmd_x(ci)) mx <= 1'b0;
-                if (sl != cmd_c(ci)) mc <= 1'b0;
-                if (sl != cmd_g(ci)) mg <= 1'b0;
+                if (sl != cmd_x(ci))    mx    <= 1'b0;
+                if (sl != cmd_c(ci))    mc    <= 1'b0;
+                if (sl != cmd_g(ci))    mg    <= 1'b0;
+                if (sl != cmd_lp(ci))   mlp   <= 1'b0;
+                if (sl != cmd_hp(ci))   mhp   <= 1'b0;
+                if (sl != cmd_raw(ci))  mraw  <= 1'b0;
+                if (sl != cmd_filt(ci)) mfilt <= 1'b0;
+                if (sl != cmd_full(ci)) mfull <= 1'b0;
+                if (sl != cmd_win(ci))  mwin  <= 1'b0;
                 ci <= ci + 5'd1;
                 if (ci == COLS - 1) begin
                     ci <= 0;
+                    if (last_lp)   filter_hp  <= 1'b0;
+                    if (last_hp)   filter_hp  <= 1'b1;
+                    if (last_raw)  show_filt  <= 1'b0;
+                    if (last_filt) show_filt  <= 1'b1;
+                    if (last_full) full_graph <= 1'b1;
+                    if (last_win)  full_graph <= 1'b0;
                     if (last_c || last_g) begin
                         if (last_g) graph_on <= 1'b1;
                         cursor_col <= 0; cursor_row <= 0;
