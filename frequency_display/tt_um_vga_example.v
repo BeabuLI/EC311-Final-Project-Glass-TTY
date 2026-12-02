@@ -48,12 +48,10 @@ module tt_um_vga_example (
         .heights(heights_db), .new_data(new_data));
 
     // ---- frame snapshot: take new data only between frames ----
-    //reg [binnumber*6-1:0] heights = 0;
-    //always @(posedge clk)
-    //    if (x0 == 10'd0 && y0 == 10'd480)
-    //        heights <= heights_db;
-    wire [binnumber*6-1:0] heights;
-    assign heights=heights_db;
+    reg [binnumber*6-1:0] heights = 0;
+    always @(posedge clk)
+        if (x0 == 10'd0 && y0 == 10'd480)
+            heights <= heights_db;
 
     // ---- border and axis ----
     wire border = (x0 < 5) || (x0 >= width - 5) || (y0 < 5) || (y0 >= height - 5);
