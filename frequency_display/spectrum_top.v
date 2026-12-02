@@ -1,4 +1,4 @@
-module tt_um_vga_example (
+module spectrum_top (
     input  wire [7:0] ui_in,
     output wire [7:0] uo_out,
     input  wire [7:0] uio_in,
@@ -36,6 +36,10 @@ module tt_um_vga_example (
     wire            fft_valid;
     wire [IDXW-1:0] fft_idx;
     wire [63:0]     fft_power;
+
+    //delete the following line and replace fake_data with real data input from fft_spectrum, make sure to include
+    //both original_power, and filtered_power
+    
     fake_power #(.NBINS(binnumber)) u_src (.clk(clk), .tick(tick),
         .power_valid(fft_valid), .bin_idx(fft_idx), .power(fft_power));
 
