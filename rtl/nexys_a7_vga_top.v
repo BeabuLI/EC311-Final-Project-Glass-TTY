@@ -6,11 +6,13 @@
 // Boot: splash image for SPLASH_FRAMES (25 s) after the FPGA is configured.
 // Graph: "graph" command opens the spectrum in the bottom 3/4 (Ctrl+F closes);
 //        SW15 up shows it full-screen.
+// Audio: Tim's FFT-V1 fft_audio_top (unchanged) -> spectrum_frame_buf -> spectrum_view.
 // Layout (physical pixels): glyph 8x8 font drawn 2x = 16x16, cell 18x20
 // (2 px between letters, 4 px between lines). Text block 576x400 centered
 // with 32 px side / 40 px top+bottom margins so CRT overscan doesn't eat it.
 module nexys_a7_vga_top #(
-    parameter SPLASH_FRAMES = 1500                 // 25 s at 60 Hz
+    parameter SPLASH_FRAMES = 1500,                // 25 s at 60 Hz
+    parameter LIVE_SPECTRUM = 1                    // 1 = Tim FFT, 0 = fake LFSR only
 ) (
     input  wire        CLK100MHZ,   // E3
     input  wire        CPU_RESETN,  // C12 active low
@@ -18,7 +20,11 @@ module nexys_a7_vga_top #(
     input  wire        UART_TXD_IN, // C4  PC -> FPGA
     input  wire        PS2_CLK,     // F4  USB HOST keyboard (via PIC24)
     input  wire        PS2_DATA,    // B2
+    input  wire        SW0,         // J15 Tim high-pass select
     input  wire        SW15,        // V10 full-screen graph
+    input  wire        MIC_DATA,    // H5 onboard PDM mic
+    output wire        MIC_CLK,     // J5
+    output wire        MIC_LRSEL,   // F5
     output wire [3:0]  VGA_R,
     output wire [3:0]  VGA_G,
     output wire [3:0]  VGA_B,
@@ -115,10 +121,72 @@ module nexys_a7_vga_top #(
         .graph_on(graph_on)
     );
 
-    // ---- spectrum: window (graph cmd) or full screen (SW15) ----
+    // ---- Tim FFT-V1 (modules unmodified) -> frame buf -> spectrum_view ----
+    wire [7:0]  band_index;
+    wire [8:0]  band_count;
+    wire [63:0] original_power, filtered_power;
+    wire        band_valid, band_ready, frame_last, frame_filter, data_reset, data_error;
+    wire [31:0] frame_id;
+    wire [191:0] live_heights;
+    wire         spec_error;
+    wire         frame_pulse;
+
+    generate if (LIVE_SPECTRUM) begin : live_fft
+        fft_audio_top #(
+            .NUM_BANDS(32),
+            .BANK0_FILE("filter_bank0.mem"),
+            .BANK1_FILE("filter_bank1.mem")
+        ) u_fft (
+            .clk(clk),
+            .reset_n(~rst),
+            .mic_data(MIC_DATA),
+            .sw_highpass(SW0),
+            .mic_clk(MIC_CLK),
+            .mic_lrsel(MIC_LRSEL),
+            .band_index(band_index),
+            .band_count(band_count),
+            .original_power(original_power),
+            .filtered_power(filtered_power),
+            .band_valid(band_valid),
+            .band_ready(band_ready),
+            .frame_last(frame_last),
+            .frame_id(frame_id),
+            .frame_filter(frame_filter),
+            .data_reset(data_reset),
+            .data_error(data_error)
+        );
+
+        spectrum_frame_buf #(.NUM_BANDS(32), .USE_FILTERED(1)) u_buf (
+            .clk(clk),
+            .rst(rst),
+            .band_index(band_index),
+            .original_power(original_power),
+            .filtered_power(filtered_power),
+            .band_valid(band_valid),
+            .band_ready(band_ready),
+            .frame_last(frame_last),
+            .data_reset(data_reset),
+            .data_error(data_error),
+            .heights(live_heights),
+            .frame_pulse(frame_pulse),
+            .error_sticky(spec_error)
+        );
+    end else begin : fake_only
+        assign MIC_CLK = 1'b0;
+        assign MIC_LRSEL = 1'b0;
+        assign live_heights = 192'd0;
+        assign spec_error = 1'b0;
+        assign frame_pulse = 1'b0;
+        assign band_count = 9'd0;
+        assign frame_id = 32'd0;
+        assign frame_filter = 1'b0;
+        assign data_error = 1'b0;
+    end endgenerate
+
     wire [1:0] gR, gG, gB;
     spectrum_view u_spec (
         .clk(clk), .ce(pix_ce), .x0(hc), .y0(vc), .active(active), .full(SW15),
+        .live(LIVE_SPECTRUM[0]), .live_heights(live_heights),
         .R(gR), .G(gG), .B(gB)
     );
     wire spec_px = (SW15 | graph_on) && (|{gR, gG, gB});
@@ -143,11 +211,11 @@ module nexys_a7_vga_top #(
     assign VGA_B = splash ? sp_b : spec_px ? {gB, gB} : text_px ? 4'hF : 4'h0;
 
     assign LED[4:0]   = cursor_col;
-    assign LED[5]     = 1'b0;
+    assign LED[5]     = frame_pulse | spec_error; // frame tick; sticky on if Tim data_error
     assign LED[10:6]  = cursor_row;
     assign LED[11]    = active;
-    assign LED[12]    = kb_seen;    // toggles on every PS/2 byte from the keyboard
-    assign LED[13]    = uart_seen;  // toggles on every UART byte from the PC
+    assign LED[12]    = kb_seen;
+    assign LED[13]    = uart_seen;
     assign LED[14]    = graph_on;
     assign LED[15]    = SW15;
 endmodule

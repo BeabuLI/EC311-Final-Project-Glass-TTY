@@ -50,8 +50,16 @@ set_property -dict { PACKAGE_PIN V14 IOSTANDARD LVCMOS33 } [get_ports {LED[13]}]
 set_property -dict { PACKAGE_PIN V12 IOSTANDARD LVCMOS33 } [get_ports {LED[14]}]
 set_property -dict { PACKAGE_PIN V11 IOSTANDARD LVCMOS33 } [get_ports {LED[15]}]
 
+## SW0 — Tim FFT filter bank (up = high-pass)
+set_property -dict { PACKAGE_PIN J15 IOSTANDARD LVCMOS33 } [get_ports SW0]
+
 ## SW15 — full-screen graph
 set_property -dict { PACKAGE_PIN V10 IOSTANDARD LVCMOS33 } [get_ports SW15]
+
+## Onboard PDM microphone (same pins Tim used on FFT-V1 / Nexys A7)
+set_property -dict { PACKAGE_PIN J5 IOSTANDARD LVCMOS33 } [get_ports MIC_CLK]
+set_property -dict { PACKAGE_PIN H5 IOSTANDARD LVCMOS33 } [get_ports MIC_DATA]
+set_property -dict { PACKAGE_PIN F5 IOSTANDARD LVCMOS33 } [get_ports MIC_LRSEL]
 
 ## Graph logic only updates on the 25 MHz pixel enable -> 4-cycle paths
 set_multicycle_path -setup 4 -from [get_cells -hier -filter {NAME =~ *hc_reg* || NAME =~ *vc_reg* || NAME =~ *u_spec/*}] -to [get_cells -hier -filter {NAME =~ *u_spec/*}]

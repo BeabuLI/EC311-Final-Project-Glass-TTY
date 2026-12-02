@@ -5,14 +5,22 @@
 //   Boot: 25 s splash.  Then the terminal (USB keyboard or PuTTY @115200).
 //   "graph" opens the spectrum in the bottom 3/4, Ctrl+F closes it.
 //   SW15 up: spectrum full-screen.
-module nexys_a7_main_top (
+//   SW0: Tim FFT high-pass bank select. Mic: onboard PDM.
+//   LIVE_SPECTRUM=0 skips Tim FFT (fake LFSR) for sim without xfft IP.
+module nexys_a7_main_top #(
+    parameter LIVE_SPECTRUM = 1
+) (
     input  wire        CLK100MHZ,   // E3
     input  wire        CPU_RESETN,  // C12 active low
     input  wire        BTNC,        // N17
     input  wire        UART_TXD_IN, // C4  PC -> FPGA
     input  wire        PS2_CLK,     // F4  USB HOST keyboard (via PIC24)
     input  wire        PS2_DATA,    // B2
+    input  wire        SW0,         // J15 Tim filter bank (high-pass when up)
     input  wire        SW15,        // V10 full-screen graph
+    input  wire        MIC_DATA,    // H5
+    output wire        MIC_CLK,     // J5
+    output wire        MIC_LRSEL,   // F5
     output wire [3:0]  VGA_R,
     output wire [3:0]  VGA_G,
     output wire [3:0]  VGA_B,
@@ -20,9 +28,11 @@ module nexys_a7_main_top (
     output wire        VGA_VS,
     output wire [15:0] LED
 );
-    nexys_a7_vga_top u_text (
+    nexys_a7_vga_top #(.LIVE_SPECTRUM(LIVE_SPECTRUM)) u_text (
         .CLK100MHZ(CLK100MHZ), .CPU_RESETN(CPU_RESETN), .BTNC(BTNC),
-        .UART_TXD_IN(UART_TXD_IN), .PS2_CLK(PS2_CLK), .PS2_DATA(PS2_DATA), .SW15(SW15),
+        .UART_TXD_IN(UART_TXD_IN), .PS2_CLK(PS2_CLK), .PS2_DATA(PS2_DATA),
+        .SW0(SW0), .SW15(SW15),
+        .MIC_DATA(MIC_DATA), .MIC_CLK(MIC_CLK), .MIC_LRSEL(MIC_LRSEL),
         .VGA_R(VGA_R), .VGA_G(VGA_G), .VGA_B(VGA_B), .VGA_HS(VGA_HS), .VGA_VS(VGA_VS),
         .LED(LED)
     );
