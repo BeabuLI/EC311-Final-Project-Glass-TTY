@@ -1,3 +1,4 @@
+
 module axis_labels #(
     parameter NLAB   = 8,       // labels 0, 1k, ... 7k
     parameter LAB_DX = 80,      // pixels between labels
@@ -26,4 +27,9 @@ module axis_labels #(
             font_rom f (.code(code), .row(lrow), .bits(rbits));
 
             assign lab[n]   = in_row && in_n && (col < 5) && rbits[4 - col];
-            assign ti
+            assign tickm[n] = (x == X0+20 ) && (y > AXIS_Y ) && (y <= AXIS_Y + 5);
+        end
+    endgenerate
+
+    assign on_label = (|lab) || (|tickm);
+endmodule
