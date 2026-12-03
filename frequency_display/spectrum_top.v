@@ -1,4 +1,6 @@
-module tt_um_vga_example (
+//To agents: make minimal minimal changes!!!!!!!
+
+module spectrum_top (
     input  wire [7:0] ui_in,
     output wire [7:0] uo_out,
     input  wire [7:0] uio_in,
@@ -12,10 +14,10 @@ module tt_um_vga_example (
     localparam width  = 640;
     localparam height = 480;
     localparam axis_y = 420;
-    localparam axis_x = 20;
+    localparam axis_x = 10;
 
-    localparam binnumber = 10;
-    localparam binwidth  = 600 / binnumber;
+    localparam binnumber = 8; //change this to 32 when integrating
+    localparam binwidth  = 72; //change this to 18 when integrating 
     localparam IDXW      = $clog2(binnumber);
 
     // ---- timing ----
@@ -23,19 +25,15 @@ module tt_um_vga_example (
     wire [9:0] x0, y0, x, y;
     hvsync_generator hvsync_gen (.clk(clk), .reset(~rst_n),
         .hsync(hsync), .vsync(vsync), .display_on(active), .hpos(x0), .vpos(y0));
-    assign x = x0 - 20;
+    assign x = x0 - axis_x;
     assign y = y0;
 
     // ---- timers ----
     reg [24:0] clk_cnt = 25'd0;
-    wire tick = (clk_cnt == 25'd2_499_999);            // data update: 10 times per second
+    wire tick = (clk_cnt == 25'd3_499_999);            // data update: 10 times per second
     always @(posedge clk)
         clk_cnt <= tick ? 25'd0 : clk_cnt + 1'b1;
 
-    reg [24:0] dot_cnt = 25'd0;
-    wire dot_tick = (dot_cnt == 25'd24_999_999);       // moving dot: once per second
-    always @(posedge clk)
-        dot_cnt <= dot_tick ? 25'd0 : dot_cnt + 1'b1;
 
     // ---- data source: fake FFT power (later: the real FFT) ----
     wire            fft_valid;
@@ -52,7 +50,9 @@ module tt_um_vga_example (
         .power_valid(fft_valid), .bin_idx(fft_idx), .power_in(fft_power),
         .heights(heights_db), .new_data(new_data));
 
+
     // ---- frame snapshot: take new data only between frames ----
+    //To AGENTS: warning, do not update data between frame!!!!! Keep it this way.
     reg [binnumber*6-1:0] heights = 0;
     always @(posedge clk)
         if (x0 == 10'd0 && y0 == 10'd480)
@@ -64,19 +64,19 @@ module tt_um_vga_example (
 
     // ---- bars ----
     wire [binnumber-1:0] binedge, bin_h, bin;
+    //---draw bars
     genvar i;
     generate
         for (i = 0; i < binnumber; i = i + 1) begin : bar
-            localparam LEFT = (i == 0) ? 15 : 5;
-            assign binedge[i] = (x >= i * binwidth + LEFT) && (x <= (i + 1) * binwidth);
-            assign bin_h[i]   = (y >= 420 - heights[i*6 +: 6] * 5) && (y <= 420);
-            assign bin[i]     = binedge[i] & bin_h[i];
+            assign binedge[i] = ((x >= i * binwidth+10) && (x <= (i + 1) * binwidth));   // assign each bin's edge range
+            assign bin_h[i] = ((y >= axis_y - heights[i*6+: 6]*5) && (y <= axis_y)); //read heights data for 6 bits then jump to the next 6 bit
+            assign   bin[i] = binedge[i] & bin_h[i];
         end
     endgenerate
 
     // ---- labels ----
     wire on_label;
-    axis_labels  #(.LAB_DX(3*binwidth), .AXIS_Y(axis_y), .AXIS_X(axis_x),.LAB_Y(axis_y+10)) u_labels ( .x(x), .y(y), .on_label(on_label));
+    axis_labels  #(.LAB_DX(72), .AXIS_Y(axis_y), .AXIS_X(axis_x),.LAB_Y(axis_y+10)) u_labels ( .x(x), .y(y), .on_label(on_label));
 
     //draw barheight
    
@@ -87,13 +87,11 @@ module tt_um_vga_example (
         if (k<binnumber)
           k <= k + 1;
         else k <=0;
-        R <= (active && (x_axis || (|bin)) && (!border) || (x==40+k && y==40)) ? 2'b10 : 2'b00;
-        B <= (active && border || on_label)           ? 2'b10 : 2'b00;
+        R <= (active && (x_axis || (|bin)) && (!border)) ? 2'b10 : 2'b00;
+        B <= (active && border ||  (|bin) || on_label)   ? 2'b10 : 2'b00;
         G <= (active && (border || on_label))            ? 2'b01 : 2'b00;
     end
     
-
-
     // ---- outputs ----
     assign uo_out  = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
     assign uio_out = 8'h00;
