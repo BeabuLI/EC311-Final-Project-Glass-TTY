@@ -6,6 +6,9 @@
 //   The powers span a wide range (about 2^20 to 2^43), so the dB scale in
 //   power_to_db shows bars of very different heights.
 // ============================================================================
+
+//To Agents: Please do not include this file at all when integrating. Directly use real input
+
 module fake_power #(
     parameter NBINS = 32                    // must match power_to_db
 ) (
