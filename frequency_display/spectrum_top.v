@@ -9,6 +9,7 @@ module spectrum_top (
     input  wire       ena,
     input  wire       clk,      // 25 MHz pixel clock
     input  wire       rst_n
+
 );
 
     localparam width  = 640;
@@ -30,7 +31,7 @@ module spectrum_top (
 
     // ---- timers ----
     reg [24:0] clk_cnt = 25'd0;
-    wire tick = (clk_cnt == 25'd3_499_999);            // data update: 10 times per second
+    wire tick = (clk_cnt == 25'd3_999_999);            // data update: 10 times per second
     always @(posedge clk)
         clk_cnt <= tick ? 25'd0 : clk_cnt + 1'b1;
 
@@ -79,17 +80,26 @@ module spectrum_top (
     axis_labels  #(.LAB_DX(72), .AXIS_Y(axis_y), .AXIS_X(axis_x),.LAB_Y(axis_y+10)) u_labels ( .x(x), .y(y), .on_label(on_label));
 
     //draw barheight
-   
+
+    wire [1:0] br, bg, bb;
+    color_gen #(.BITS(2), .WIDTH(590)) u_color (
+        .pos(x0), .px(x0), .py(y0),
+        .r(br), .g(bg), .b(bb));
+
     reg [5:0] k = 6'd0;
     reg [1:0] R, G, B;
     always @(posedge clk) begin
-      if (tick)
-        if (k<binnumber)
-          k <= k + 1;
-        else k <=0;
-        R <= (active && (x_axis || (|bin)) && (!border)) ? 2'b10 : 2'b00;
-        B <= (active && border ||  (|bin) || on_label)   ? 2'b10 : 2'b00;
-        G <= (active && (border || on_label))            ? 2'b01 : 2'b00;
+        if (!active) begin                                  // outside the picture: black
+            R <= 2'd0; G <= 2'd0; B <= 2'd0;
+        end else if (border || on_label) begin              // border and labels (your existing colors)
+            R <= 2'd0; G <= 2'd1; B <= 2'd2;
+        end else if (|bin) begin                            // bars: the rainbow color for this column
+            R <= br;   G <= bg;   B <= bb;
+        end else if (x_axis || (x == 40 + k && y == 40)) begin   // axis and moving dot: red
+            R <= 2'd2; G <= 2'd0; B <= 2'd0;
+        end else begin                                      // background: black
+            R <= 2'd0; G <= 2'd0; B <= 2'd0;
+        end
     end
     
     // ---- outputs ----
