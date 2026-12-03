@@ -1,4 +1,4 @@
-module spectrum_top (
+module tt_um_vga_example (
     input  wire [7:0] ui_in,
     output wire [7:0] uo_out,
     input  wire [7:0] uio_in,
@@ -8,7 +8,12 @@ module spectrum_top (
     input  wire       clk,      // 25 MHz pixel clock
     input  wire       rst_n
 );
-    localparam width = 640, height = 480;
+
+    localparam width  = 640;
+    localparam height = 480;
+    localparam axis_y = 420;
+    localparam axis_x = 20;
+
     localparam binnumber = 10;
     localparam binwidth  = 600 / binnumber;
     localparam IDXW      = $clog2(binnumber);
@@ -36,10 +41,6 @@ module spectrum_top (
     wire            fft_valid;
     wire [IDXW-1:0] fft_idx;
     wire [63:0]     fft_power;
-
-    //delete the following line and replace fake_data with real data input from fft_spectrum, make sure to include
-    //both original_power, and filtered_power
-    
     fake_power #(.NBINS(binnumber)) u_src (.clk(clk), .tick(tick),
         .power_valid(fft_valid), .bin_idx(fft_idx), .power(fft_power));
 
@@ -75,7 +76,7 @@ module spectrum_top (
 
     // ---- labels ----
     wire on_label;
-    axis_labels u_labels (.x(x), .y(y), .on_label(on_label));
+    axis_labels  #(.LAB_DX(3*binwidth), .AXIS_Y(axis_y), .AXIS_X(axis_x),.LAB_Y(axis_y+10)) u_labels ( .x(x), .y(y), .on_label(on_label));
 
     //draw barheight
    
