@@ -2,7 +2,7 @@
 `default_nettype none
 
 // Log-frequency x-axis labels for spectrum_view (the "log" view).
-// Same drawing as sv_axis_labels (2x-scaled 5x7 digits from sv_font_rom, a
+// Same drawing as sv_axis_labels (2x-scaled 5x7 digits from font_rom, a
 // 4-pixel tick under the axis at each label), but the text comes from a table
 // instead of the label number:
 //     31  63  125  250  500  1k  2k  4k  8k
@@ -46,7 +46,7 @@ module sv_axis_labels_log #(
             wire [3:0] code = (c == 2'd0) ? T[11:8] : (c == 2'd1) ? T[7:4] : T[3:0];
             wire [4:0] rbits;
 
-            sv_font_rom f (.code(code), .row(lrow), .bits(rbits));
+            font_rom f (.code(code), .row(lrow), .bits(rbits));
 
             assign lab[n]   = in_row && in_n && (col < 5) && rbits[4 - col];
             assign tickm[n] = (x == X0) && (y > AXIS_Y) && (y <= AXIS_Y + 4);
