@@ -6,7 +6,8 @@
 //     -> log_bands (32 bars: linear 8 bins each, or quarter-octaves)
 //     -> power_to_db -> heights (taken once per frame) -> bars + axis labels
 //
-//   View switches between linear and log every 2 s.
+//   View switches between linear and log every SWITCH_FRAMES frames (15 =
+//   0.25 s on a real monitor; the browser playground runs slower than 60 fps).
 //   ui_in[0] = 1 holds the log view, ui_in[1] = 1 holds the linear view.
 //   Linear labels: 0 1k .. 7k.  Log labels: 31 63 125 250 500 1k 2k 4k 8k.
 //   Same bar layout as spectrum_view on the board (32 bars x 16 px).
@@ -31,12 +32,13 @@ module tt_um_vga_example (
     wire [9:0] y = y0;
     wire frame_start = (x0 == 10'd0) && (y0 == 10'd480);   // start of vertical blank
 
-    // ---- view: auto-toggle every 120 frames (2 s), or hold with ui_in ----
+    // ---- view: auto-toggle every SWITCH_FRAMES frames, or hold with ui_in ----
+    localparam [6:0] SWITCH_FRAMES = 7'd15;
     reg [6:0] fcount = 7'd0;
     reg       auto_log = 1'b0;
     always @(posedge clk) if (frame_start) begin
-        fcount <= (fcount == 7'd119) ? 7'd0 : fcount + 7'd1;
-        if (fcount == 7'd119) auto_log <= ~auto_log;
+        fcount <= (fcount == SWITCH_FRAMES - 1) ? 7'd0 : fcount + 7'd1;
+        if (fcount == SWITCH_FRAMES - 1) auto_log <= ~auto_log;
     end
     wire log_view = ui_in[0] ? 1'b1 : ui_in[1] ? 1'b0 : auto_log;
 
@@ -52,7 +54,7 @@ module tt_um_vga_example (
         if (frame_start) begin
             sending <= 1'b1; k <= 9'd0;
             pcount <= pcount + 8'd1;
-            if (pcount == 8'd29) begin                 // new pitch every 0.5 s
+            if (pcount == 8'd7) begin                  // new pitch every 8 frames
                 pcount <= 8'd0;
                 pitch  <= (pitch == 4'd9) ? 4'd4 : pitch + 4'd1;
             end
