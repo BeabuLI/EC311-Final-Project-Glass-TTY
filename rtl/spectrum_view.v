@@ -2,12 +2,17 @@
 
 // Spectrum viewer (Felipe's spectrum_display, reworked to share the terminal's
 // 640x480 timing so it can be overlaid as a window):
-//   - runs on the 100 MHz clock with a 25 MHz pixel enable (ce) instead of its
-//     own hvsync_generator / divided clock
+//   - runs on the 100 MHz clock with a 25 MHz pixel enable (ce)
 //   - full = 1: full-screen (SW15).  full = 0: window in the bottom 3/4 (graph cmd)
 //   - CRT-safe margins: 32 px left, 48 px right, 24 px bottom; top 24 or 124
-//   - 30 bins of 17 px, labels 0..9k. Bars x5 px/unit full-screen, x4 in the window.
-// Bars, axis, labels, border, moving dot and fake data behave as in the original.
+//   - 32 bins (matches Tim FFT-V1 NUM_BANDS=32), 16 px wide
+//   - live=0: original LFSR fake data (sim / no FFT IP)
+//   - live=1: heights from spectrum_frame_buf (Tim's fft_audio_top)
+//   - log_view=1: quarter-octave bars from log_bands, log labels
+//     (31 63 125 250 500 1k 2k 4k 8k); each of the 32 bars gets its own solid
+//     rainbow color from color_gen (purple at 31 Hz -> red at 8 kHz).
+//     Linear view keeps red bars.
+//   - 4-bit color outputs (Nexys A7 VGA is 4 bits per channel)
 module spectrum_view (
     input  wire       clk,
     input  wire       ce,
@@ -15,16 +20,19 @@ module spectrum_view (
     input  wire [9:0] y0,
     input  wire       active,
     input  wire       full,
-    output reg  [1:0] R = 2'b00,
-    output reg  [1:0] G = 2'b00,
-    output reg  [1:0] B = 2'b00
+    input  wire       live,
+    input  wire       log_view,
+    input  wire [191:0] live_heights,  // 32 * 6 bits
+    output reg  [3:0] R = 4'h0,
+    output reg  [3:0] G = 4'h0,
+    output reg  [3:0] B = 4'h0
 );
     localparam width = 640, height = 480;
     localparam HL = 32, HR = 48, VB = 24;
     localparam TOP_FULL = 24, TOP_WIN = 124;
     localparam axis_y = 420;
     localparam axis_x = HL + 20;
-    localparam binnumber = 30, binwidth = 17;
+    localparam binnumber = 32, binwidth = 16;
 
     wire [9:0] top = full ? TOP_FULL : TOP_WIN;
     wire [9:0] x = x0 - axis_x;
@@ -35,65 +43,107 @@ module spectrum_view (
                                (y0 < top + 5) || (y0 >= height - VB - 5));
     wire x_axis  = in_safe && (y == axis_y);
 
-    // ---- fake data, new set every 3,000,000 pixels (0.12 s) ----
+    // ---- fake data path: only runs when live=0 (sim / no FFT IP) ----
     reg  [24:0] clk_cnt = 25'd0;
-    wire        tick = ce && (clk_cnt == 25'd2_999_999);
+    wire        tick = !live && ce && (clk_cnt == 25'd2_999_999);
     always @(posedge clk)
-        if (ce) clk_cnt <= (clk_cnt == 25'd2_999_999) ? 25'd0 : clk_cnt + 1'b1;
+        if (live)
+            clk_cnt <= 25'd0;
+        else if (ce)
+            clk_cnt <= (clk_cnt == 25'd2_999_999) ? 25'd0 : clk_cnt + 1'b1;
 
-    wire [179:0] heights_data;
-    sv_fake_data u_fake (.clk(clk), .ce(ce), .tick(tick), .heights(heights_data));
+    wire [191:0] heights_data;
+    sv_fake_data u_fake (.clk(clk), .ce(ce && !live), .tick(tick), .heights(heights_data));
 
-    reg [179:0] heights = 180'd0;
-    always @(posedge clk)
-        if (ce && x0 == 10'd0 && y0 == height) heights <= heights_data;  // frame done
+    reg [191:0] heights = 192'd0;
+    always @(posedge clk) begin
+        if (live)
+            heights <= live_heights;
+        else if (ce && x0 == 10'd0 && y0 == height)
+            heights <= heights_data;
+    end
 
     // ---- bars ----
     wire [binnumber-1:0] bin;
     genvar i;
     generate
         for (i = 0; i < binnumber; i = i + 1) begin : bar
-            if (i == 0) begin
-                assign bin[i] = 1'b0;                 // bin 0 unused (as original)
-            end else begin
-                wire [8:0] h9 = {3'b000, heights[i*6 +: 6]};
-                wire [8:0] hs = full ? (h9 << 2) + h9 : (h9 << 2);
-                wire in_x = (x >= i * binwidth + 5) && (x <= (i + 1) * binwidth);
-                wire in_y = (y >= axis_y - {1'b0, hs}) && (y <= axis_y);
-                assign bin[i] = in_x & in_y;
-            end
+            wire [8:0] h9 = {3'b000, heights[i*6 +: 6]};
+            wire [8:0] hs = full ? (h9 << 2) + h9 : (h9 << 2);
+            wire in_x = (x >= i * binwidth + 5) && (x <= (i + 1) * binwidth);
+            wire in_y = (y >= axis_y - {1'b0, hs}) && (y <= axis_y);
+            assign bin[i] = in_x & in_y;
         end
     endgenerate
 
+    // ---- per-bar colors (log view) ----
+    // One color_gen per bar with a CONSTANT position (bar i of 32), so each
+    // bar is one solid color and synthesis folds it to constants (no
+    // per-pixel arithmetic). px/py = 0 disables the dither -> solid fill.
+    // BITS = 4 gives 76 rainbow steps, so all 32 bars are distinct colors.
+    wire [11:0] bar_rgb [0:binnumber-1];
+    wire [11:0] bar_mask [0:binnumber-1];
+    genvar c;
+    generate
+        for (c = 0; c < binnumber; c = c + 1) begin : bar_color
+            wire [3:0] cr, cg, cb;
+            color_gen #(.BITS(4), .WIDTH(binnumber)) u_cg (
+                .pos(c[9:0]), .px(10'd0), .py(10'd0), .r(cr), .g(cg), .b(cb));
+            assign bar_rgb[c]  = {cr, cg, cb};
+            assign bar_mask[c] = bin[c] ? bar_rgb[c] : 12'h000;   // bars never overlap
+        end
+    endgenerate
+    reg [11:0] log_rgb;
+    integer m;
+    always @(*) begin
+        log_rgb = 12'h000;
+        for (m = 0; m < binnumber; m = m + 1) log_rgb = log_rgb | bar_mask[m];
+    end
+
     // ---- moving dot + output ----
-    wire on_label;
+    wire on_label_lin, on_label_log;
+    wire on_label = log_view ? on_label_log : on_label_lin;
     reg [5:0] k = 6'd0;
     always @(posedge clk) if (ce) begin
         if (tick) k <= (k < binnumber) ? k + 6'd1 : 6'd0;
-        R <= (active && in_safe && (((x_axis || (|bin)) && !border) || (x == 40 + k && y == 40))) ? 2'b10 : 2'b00;
-        B <= (active && in_safe && (border || on_label)) ? 2'b10 : 2'b00;
-        G <= (active && in_safe && (border || on_label)) ? 2'b01 : 2'b00;
+        if (!(active && in_safe)) begin
+            R <= 4'h0; G <= 4'h0; B <= 4'h0;
+        end else if (border || on_label) begin                 // blue frame + labels
+            R <= 4'h0; G <= 4'h5; B <= 4'hA;
+        end else if ((|bin) && log_view) begin                 // log: per-bar rainbow
+            {R, G, B} <= log_rgb;
+        end else if ((|bin) || x_axis || (x == 40 + k && y == 40)) begin  // lin bars, axis, dot
+            R <= 4'hA; G <= 4'h0; B <= 4'h0;
+        end else begin
+            R <= 4'h0; G <= 4'h0; B <= 4'h0;
+        end
     end
 
-    sv_axis_labels #(.NLAB(10), .LAB_DX(3*binwidth), .AXIS_Y(axis_y),
+    // Labels 0..7k roughly match Tim's 0..8 kHz span (32 * 250 Hz)
+    sv_axis_labels #(.NLAB(8), .LAB_DX(4*binwidth), .AXIS_Y(axis_y),
                      .AXIS_X(binwidth), .LAB_Y(axis_y + 10))
-        u_labels (.x(x), .y(y), .on_label(on_label));
+        u_labels (.x(x), .y(y), .on_label(on_label_lin));
+
+    // Log view: one label per octave = 4 bars, starting at the first bar
+    sv_axis_labels_log #(.NLAB(9), .LAB_DX(4*binwidth), .AXIS_Y(axis_y),
+                         .AXIS_X(0), .LAB_Y(axis_y + 10))
+        u_labels_log (.x(x), .y(y), .on_label(on_label_log));
 endmodule
 
-// fake data input (same LFSR/pool as the original, clock-enabled)
+// fake data input (same LFSR/pool as the original, clock-enabled; 32 bins)
 module sv_fake_data (
     input  wire         clk,
     input  wire         ce,
     input  wire         tick,
-    output reg  [179:0] heights = 180'd0
+    output reg  [191:0] heights = 192'd0
 );
     reg [15:0]  lfsr = 16'hACE1;
     reg [2:0]   sub  = 3'd0;
-    reg [179:0] pool = 180'd0;
+    reg [191:0] pool = 192'd0;
     always @(posedge clk) if (ce) begin
         lfsr <= {lfsr[14:0], lfsr[15] ^ lfsr[13] ^ lfsr[12] ^ lfsr[10]};
         sub  <= sub + 1'b1;
-        if (sub == 3'd0) pool <= {pool[173:0], lfsr[5:0]};
+        if (sub == 3'd0) pool <= {pool[185:0], lfsr[5:0]};
         if (tick) heights <= pool;
     end
 endmodule
@@ -118,7 +168,7 @@ module sv_font_rom (
             4'd8:  g = 35'b01110_10001_10001_01110_10001_10001_01110;
             4'd9:  g = 35'b01110_10001_10001_01111_00001_00010_01100;
             4'd10: g = 35'b10000_10000_10010_10100_11000_10100_10010;   // 'k'
-            4'd11: g = 35'd0; 
+            4'd11: g = 35'd0;
             default: g = 35'd0;
         endcase
         bits = g[34 - row*5 -: 5];
@@ -127,35 +177,34 @@ endmodule
 
 //labeling axis module
 module sv_axis_labels #(
-    parameter NLAB   = 12,       // labels 0, 1k, ... 7k
-    parameter LAB_DX = 80,      // pixels between labels
-    parameter AXIS_Y = 420,     // row of the x-axis
-    parameter LAB_Y  = 428,      // top row of the text
-    parameter AXIS_X = 10,       //begining of the 
-    parameter CHAR_N = 3,      //how many characters we need digit + k
+    parameter NLAB   = 12,
+    parameter LAB_DX = 80,
+    parameter AXIS_Y = 420,
+    parameter LAB_Y  = 428,
+    parameter AXIS_X = 10,
+    parameter CHAR_N = 3,
     parameter SCALE =2
 ) (
     input  wire [9:0] x, y,
     output wire       on_label
 );
     wire [NLAB-1:0] lab, tickm;
-    wire       in_row = (y >= LAB_Y) && (y < LAB_Y + 7*SCALE);  //mark the vertical space needed for the labels
-    wire [2:0] lrow   = (y - LAB_Y) / SCALE;               // double-height font row
+    wire       in_row = (y >= LAB_Y) && (y < LAB_Y + 7*SCALE);
+    wire [2:0] lrow   = (y - LAB_Y) / SCALE;
 
-    localparam W = (SCALE*5+1); // the width of a character
+    localparam W = (SCALE*5+1);
     genvar n;
     generate
-      
         for (n = 0; n < NLAB; n = n + 1) begin : l
-            localparam X0 = n * LAB_DX + AXIS_X;  //how many pixels away label n is from the first label (0)/ the starting x for this label
-            wire [9:0] dx   = x - X0;    //the position of the pixel to the right of the begining position of this label
-            wire       in_n = (x >= X0 ) && (x < X0 + ((n == 0) ? W : W*CHAR_N)); //mark the horizontal space for label n
-            wire [9:0] cpos = dx % W;   //which character is it? 
-            wire [2:0] col  = cpos / SCALE;                 // double-width font column
+            localparam X0 = n * LAB_DX + AXIS_X;
+            wire [9:0] dx   = x - X0;
+            wire       in_n = (x >= X0 ) && (x < X0 + ((n == 0) ? W : W*CHAR_N));
+            wire [9:0] cpos = dx % W;
+            wire [2:0] col  = cpos / SCALE;
             reg [3:0] code = 4'd0;
-            always @(*) 
+            always @(*)
               if (n <10) code = (dx >= W*(CHAR_N-1)) ? 4'd11 : (dx >= W*(CHAR_N-2) && dx<W*(CHAR_N-1)) ? (4'd10) : n ;
-              else code = (dx >= W*(CHAR_N-1)) ? 4'd10 : ( dx >= W*(CHAR_N-2) && dx<W*(CHAR_N-1)) ? (n%10) : n/10;    // digit, then 'k'
+              else code = (dx >= W*(CHAR_N-1)) ? 4'd10 : ( dx >= W*(CHAR_N-2) && dx<W*(CHAR_N-1)) ? (n%10) : n/10;
             wire [4:0] rbits;
 
             sv_font_rom f (.code(code), .row(lrow), .bits(rbits));

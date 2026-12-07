@@ -1,10 +1,15 @@
 `timescale 1ns/1ps
 // Renders frames to PPM: boot splash, terminal + graph window, SW15 full-screen graph.
+// LIVE_SPECTRUM=0: no Tim FFT IP required in iverilog.
 module tb;
   reg clk=0, rn=0, rx=1, sw=0; always #5 clk=~clk;
   wire [3:0] r,g,b; wire hs,vs; wire [15:0] led;
-  nexys_a7_main_top d(.CLK100MHZ(clk),.CPU_RESETN(rn),.BTNC(1'b0),.UART_TXD_IN(rx),
-    .PS2_CLK(1'b1),.PS2_DATA(1'b1),.SW15(sw),
+  wire mic_clk, mic_lrsel; wire aud_pwm, aud_sd;
+  nexys_a7_main_top #(.LIVE_SPECTRUM(0)) d(
+    .CLK100MHZ(clk),.CPU_RESETN(rn),.BTNC(1'b0),.UART_TXD_IN(rx),
+    .PS2_CLK(1'b1),.PS2_DATA(1'b1),.SW0(1'b0),.SW15(sw),
+    .MIC_DATA(1'b0),.MIC_CLK(mic_clk),.MIC_LRSEL(mic_lrsel),
+    .AUD_PWM(aud_pwm),.AUD_SD(aud_sd),
     .VGA_R(r),.VGA_G(g),.VGA_B(b),.VGA_HS(hs),.VGA_VS(vs),.LED(led));
   task send(input [7:0] c); integer k; begin
     rx=0; repeat(868) @(posedge clk);
