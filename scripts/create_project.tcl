@@ -35,7 +35,14 @@ set_property simulator_language Mixed [current_project]
 foreach source [lsort [glob [file join $project_root rtl *.sv]]] {
     if {[llength [get_files -quiet [list $source]]] == 0} {add_files -norecurse [list $source]}
 }
+# Audio playback path (mic -> FIR -> AUD_PWM). Synthesizable sources only;
+# tb_*.v benches go to sim_1 below.
+foreach source [lsort [glob -nocomplain [file join $project_root fir *.v]]] {
+    if {[string match tb_* [file tail $source]]} {continue}
+    if {[llength [get_files -quiet [list $source]]] == 0} {add_files -norecurse [list $source]}
+}
 foreach memory [concat [glob [file join $project_root coefficients *.mem]] \
+                       [glob -nocomplain [file join $project_root fir fir_*.mem]] \
                        [glob -nocomplain [file join $project_root tb vectors spec_*.mem]]] {
     if {[llength [get_files -quiet [list $memory]]] == 0} {add_files -norecurse [list $memory]}
     set_property file_type {Memory Initialization Files} [get_files [list $memory]]
@@ -48,6 +55,7 @@ if {[llength $old_constraints]} {remove_files $old_constraints}
 set xdc [file join $project_root constraints Nexys-4-DDR-Master.xdc]
 if {[llength [get_files -quiet [list $xdc]]] == 0} {add_files -norecurse -fileset constrs_1 [list $xdc]}
 foreach bench [concat [glob -nocomplain [file join $project_root tb tb_*.sv]] \
+                      [glob -nocomplain [file join $project_root fir tb_*.v]] \
                       [glob -nocomplain [file join $project_root tb waveforms *.sv]] \
                       [glob -nocomplain [file join $project_root tb waveforms *.mem]]] {
     if {[llength [get_files -quiet [list $bench]]] == 0} {add_files -norecurse -fileset sim_1 [list $bench]}
@@ -102,4 +110,4 @@ set_property xsim.simulate.runtime {0ns} [get_filesets sim_1]
 update_compile_order -fileset sources_1
 update_compile_order -fileset sim_1
 close_project
-puts "Project ready at $project_file with $num_bands linear bands ($simulation_status)"
+puts "Project ready at $project_file with $num_bands linear bands and FIR audio playback ($simulation_status)"

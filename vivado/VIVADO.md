@@ -101,10 +101,15 @@ To change the image: 640×480 PNG → `python tools/make_splash.py in.png rtl/sp
 | `full` / `win` | full-screen spectrum / back to windowed graph |
 | `lp` / `hp` | Tim filter bank0 (LP) / bank1 (HP) — replaces SW0 |
 | `raw` / `filt` | show `original_power` / `filtered_power` bars |
+| `log` / `lin` | quarter-octave bars (31 Hz–8 kHz, 4 bars per octave, each bar its own rainbow color from `color_gen`) / linear 250 Hz bars (red) |
+| `sound` / `mute` | mic playback on the audio jack on/off (FIR bank follows `lp`/`hp`, raw vs filtered follows `raw`/`filt`) |
 | `xaviersobased` | prints `yuuuh` below |
 
 Defaults: LP bank, filtered powers, windowed graph. SW0/SW15 pins are unused.
-LED6 = HP selected, LED7 = showing filtered, LED14 = graph window, LED15 = full.
+LED6 = HP selected, LED8 = mic playback on, LED11 = log view, LED7 = showing filtered, LED14 = graph window, LED15 = full.
 LED12 toggles per keyboard byte, LED13 per UART byte.
+
+**CRT position:** if the left (or right) edge is clipped, change `H_SHIFT` in `rtl/nexys_a7_main_top.v`
+(default 16 px right; keep it under ~28 or the right edge clips). It moves text, graph and splash together.
 
 Sims: `sim/tb_kbd.v` (editing + commands), `sim/tb_main.v` (renders frames), `sim/run_tb_vga.sh`.

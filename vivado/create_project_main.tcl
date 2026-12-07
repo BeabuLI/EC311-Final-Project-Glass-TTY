@@ -11,6 +11,7 @@ set part_name "xc7a100tcsg324-1"
 set proj_dir  [file normalize [file join [pwd] $proj_name]]
 set rtl_dir   [file normalize [file join [pwd] ".." "rtl"]]
 set coeff_dir [file normalize [file join [pwd] ".." "coefficients"]]
+set fir_dir   [file normalize [file join [pwd] ".." "fir"]]
 
 create_project $proj_name $proj_dir -part $part_name -force
 catch {set_property board_part digilentinc.com:nexys-a7-100t:part0:1.1 [current_project]}
@@ -26,6 +27,9 @@ add_files -norecurse [list \
   [file join $rtl_dir font_rom.v] \
   [file join $rtl_dir spectrum_view.v] \
   [file join $rtl_dir spectrum_frame_buf.v] \
+  [file join $rtl_dir log_bands.v] \
+  [file join $rtl_dir sv_axis_labels_log.v] \
+  [file join $rtl_dir color_gen.v] \
   [file join $rtl_dir power_to_db.v] \
   [file join $rtl_dir splash_rom.v] \
   [file join $rtl_dir boot_chime.v] \
@@ -38,10 +42,14 @@ add_files -norecurse [list \
   [file join $rtl_dir pdm_capture.sv] \
   [file join $coeff_dir filter_bank0.mem] \
   [file join $coeff_dir filter_bank1.mem] \
+  [file join $fir_dir audio_out.v] \
+  [file join $fir_dir audio_fir.v] \
+  [file join $fir_dir fir_lp.mem] \
+  [file join $fir_dir fir_hp.mem] \
 ]
 # fft_spectrum_board.sv intentionally omitted (Tim's ILA-only top)
 
-set_property file_type {Memory Initialization Files} [get_files {font8x8.hex splash.hex filter_bank0.mem filter_bank1.mem}]
+set_property file_type {Memory Initialization Files} [get_files {font8x8.hex splash.hex filter_bank0.mem filter_bank1.mem fir_lp.mem fir_hp.mem}]
 add_files -fileset constrs_1 -norecurse [file normalize [file join [pwd] nexys_a7_main.xdc]]
 
 # --- Tim's FFT IP recipe (from scripts/create_project.tcl), preserved settings ---
@@ -69,4 +77,4 @@ set_property top nexys_a7_main_top [current_fileset]
 update_compile_order -fileset sources_1
 
 puts "Project ready: $proj_dir/$proj_name.xpr  (top: nexys_a7_main_top)"
-puts "TTY + graph + Tim fft_audio_top. Commands: lp/hp/raw/filt/full/win. Mic on board. Boot chime on AUD_PWM."
+puts "TTY + graph + Tim fft_audio_top + FIR mic playback. Commands: lp/hp/raw/filt/full/win/log/lin/sound/mute."

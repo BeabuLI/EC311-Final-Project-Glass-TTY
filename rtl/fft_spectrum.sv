@@ -128,10 +128,13 @@ module fft_spectrum #(
             power_valid <= square_valid;
             power_last <= square_last;
             power_index <= square_index;
-            raw_power_sample <= {1'b0, raw_rr} + {1'b0, raw_ii};
-            filt_power_sample <= {1'b0, filt_rr} + {1'b0, filt_ii};
+            // Bin k=0 is DC: the microphone's offset, not sound. The low-pass
+            // bank passes it, which saturated band 0, so its power is forced
+            // to zero in both the original and filtered sums.
+            raw_power_sample <= (square_index == 0) ? 53'd0 : {1'b0, raw_rr} + {1'b0, raw_ii};
+            filt_power_sample <= (square_index == 0) ? 53'd0 : {1'b0, filt_rr} + {1'b0, filt_ii};
 
-            // Only k=0..255 are retained. DC is included; Nyquist and the
+            // Only k=1..255 contribute (DC is zeroed above); Nyquist and the
             // negative-frequency half are excluded. No folding or normalization.
             if (power_valid && power_index < 256) begin
                 raw_sum <= group_last ? 64'd0 : raw_total;

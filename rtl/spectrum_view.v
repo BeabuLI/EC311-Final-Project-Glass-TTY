@@ -8,6 +8,11 @@
 //   - 32 bins (matches Tim FFT-V1 NUM_BANDS=32), 16 px wide
 //   - live=0: original LFSR fake data (sim / no FFT IP)
 //   - live=1: heights from spectrum_frame_buf (Tim's fft_audio_top)
+//   - log_view=1: quarter-octave bars from log_bands, log labels
+//     (31 63 125 250 500 1k 2k 4k 8k); each of the 32 bars gets its own solid
+//     rainbow color from color_gen (purple at 31 Hz -> red at 8 kHz).
+//     Linear view keeps red bars.
+//   - 4-bit color outputs (Nexys A7 VGA is 4 bits per channel)
 module spectrum_view (
     input  wire       clk,
     input  wire       ce,
@@ -16,10 +21,11 @@ module spectrum_view (
     input  wire       active,
     input  wire       full,
     input  wire       live,
+    input  wire       log_view,
     input  wire [191:0] live_heights,  // 32 * 6 bits
-    output reg  [1:0] R = 2'b00,
-    output reg  [1:0] G = 2'b00,
-    output reg  [1:0] B = 2'b00
+    output reg  [3:0] R = 4'h0,
+    output reg  [3:0] G = 4'h0,
+    output reg  [3:0] B = 4'h0
 );
     localparam width = 640, height = 480;
     localparam HL = 32, HR = 48, VB = 24;
@@ -70,20 +76,58 @@ module spectrum_view (
         end
     endgenerate
 
+    // ---- per-bar colors (log view) ----
+    // One color_gen per bar with a CONSTANT position (bar i of 32), so each
+    // bar is one solid color and synthesis folds it to constants (no
+    // per-pixel arithmetic). px/py = 0 disables the dither -> solid fill.
+    // BITS = 4 gives 76 rainbow steps, so all 32 bars are distinct colors.
+    wire [11:0] bar_rgb [0:binnumber-1];
+    wire [11:0] bar_mask [0:binnumber-1];
+    genvar c;
+    generate
+        for (c = 0; c < binnumber; c = c + 1) begin : bar_color
+            wire [3:0] cr, cg, cb;
+            color_gen #(.BITS(4), .WIDTH(binnumber)) u_cg (
+                .pos(c[9:0]), .px(10'd0), .py(10'd0), .r(cr), .g(cg), .b(cb));
+            assign bar_rgb[c]  = {cr, cg, cb};
+            assign bar_mask[c] = bin[c] ? bar_rgb[c] : 12'h000;   // bars never overlap
+        end
+    endgenerate
+    reg [11:0] log_rgb;
+    integer m;
+    always @(*) begin
+        log_rgb = 12'h000;
+        for (m = 0; m < binnumber; m = m + 1) log_rgb = log_rgb | bar_mask[m];
+    end
+
     // ---- moving dot + output ----
-    wire on_label;
+    wire on_label_lin, on_label_log;
+    wire on_label = log_view ? on_label_log : on_label_lin;
     reg [5:0] k = 6'd0;
     always @(posedge clk) if (ce) begin
         if (tick) k <= (k < binnumber) ? k + 6'd1 : 6'd0;
-        R <= (active && in_safe && (((x_axis || (|bin)) && !border) || (x == 40 + k && y == 40))) ? 2'b10 : 2'b00;
-        B <= (active && in_safe && (border || on_label)) ? 2'b10 : 2'b00;
-        G <= (active && in_safe && (border || on_label)) ? 2'b01 : 2'b00;
+        if (!(active && in_safe)) begin
+            R <= 4'h0; G <= 4'h0; B <= 4'h0;
+        end else if (border || on_label) begin                 // blue frame + labels
+            R <= 4'h0; G <= 4'h5; B <= 4'hA;
+        end else if ((|bin) && log_view) begin                 // log: per-bar rainbow
+            {R, G, B} <= log_rgb;
+        end else if ((|bin) || x_axis || (x == 40 + k && y == 40)) begin  // lin bars, axis, dot
+            R <= 4'hA; G <= 4'h0; B <= 4'h0;
+        end else begin
+            R <= 4'h0; G <= 4'h0; B <= 4'h0;
+        end
     end
 
     // Labels 0..7k roughly match Tim's 0..8 kHz span (32 * 250 Hz)
     sv_axis_labels #(.NLAB(8), .LAB_DX(4*binwidth), .AXIS_Y(axis_y),
                      .AXIS_X(binwidth), .LAB_Y(axis_y + 10))
-        u_labels (.x(x), .y(y), .on_label(on_label));
+        u_labels (.x(x), .y(y), .on_label(on_label_lin));
+
+    // Log view: one label per octave = 4 bars, starting at the first bar
+    sv_axis_labels_log #(.NLAB(9), .LAB_DX(4*binwidth), .AXIS_Y(axis_y),
+                         .AXIS_X(0), .LAB_Y(axis_y + 10))
+        u_labels_log (.x(x), .y(y), .on_label(on_label_log));
 endmodule
 
 // fake data input (same LFSR/pool as the original, clock-enabled; 32 bins)

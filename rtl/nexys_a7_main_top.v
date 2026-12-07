@@ -6,9 +6,12 @@
 //   "graph" opens the spectrum in the bottom 3/4, Ctrl+F closes it.
 //   "full"/"win": full-screen spectrum vs window (SW15 unused).
 //   "lp"/"hp": Tim filter bank; "raw"/"filt": original vs filtered_power.
+//   "sound"/"mute": mic playback on the audio jack (FIR follows lp/hp, raw/filt).
+//   H_SHIFT moves the whole picture right for CRT overscan.
 //   Mic: onboard PDM. LIVE_SPECTRUM=0 skips Tim FFT (fake LFSR) for sim.
 module nexys_a7_main_top #(
-    parameter LIVE_SPECTRUM = 1
+    parameter LIVE_SPECTRUM = 1,
+    parameter H_SHIFT       = 16    // CRT fix: shift picture right (pixels)
 ) (
     input  wire        CLK100MHZ,   // E3
     input  wire        CPU_RESETN,  // C12 active low
@@ -30,7 +33,7 @@ module nexys_a7_main_top #(
     output wire        VGA_VS,
     output wire [15:0] LED
 );
-    nexys_a7_vga_top #(.LIVE_SPECTRUM(LIVE_SPECTRUM)) u_text (
+    nexys_a7_vga_top #(.LIVE_SPECTRUM(LIVE_SPECTRUM), .H_SHIFT(H_SHIFT)) u_text (
         .CLK100MHZ(CLK100MHZ), .CPU_RESETN(CPU_RESETN), .BTNC(BTNC),
         .UART_TXD_IN(UART_TXD_IN), .PS2_CLK(PS2_CLK), .PS2_DATA(PS2_DATA),
         .SW0(SW0), .SW15(SW15),

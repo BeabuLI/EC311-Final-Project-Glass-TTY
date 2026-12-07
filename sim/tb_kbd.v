@@ -114,7 +114,22 @@ module tb_kbd;
         uarts("win"); uart(8'h0D);  expect_full(1'b0);
         uarts("HP"); uart(8'h0D);   expect_filter(1'b1);   // case-insensitive
 
-        if (errors == 0) $display("PASS kbd: insert, delete, backspace-up, xaviersobased, graph, Ctrl+F, clear, lp/hp/raw/filt/full/win");
+        // log / linear frequency view
+        uarts("log"); uart(8'h0D);
+        if (d.u_text.log_view !== 1'b1 || led[11] !== 1'b1) begin $display("FAIL log"); errors = errors + 1; end
+        uarts("lin"); uart(8'h0D);
+        if (d.u_text.log_view !== 1'b0) begin $display("FAIL lin"); errors = errors + 1; end
+
+        // mic playback on the audio jack
+        if (aud_sd !== 1'b0 || led[8] !== 1'b0) begin $display("FAIL audio on before 'sound'"); errors = errors + 1; end
+        uarts("sound"); uart(8'h0D); #100;
+        if (d.u_text.sound_on !== 1'b1 || aud_sd !== 1'b1 || led[8] !== 1'b1) begin
+            $display("FAIL sound: sound_on=%b aud_sd=%b led8=%b", d.u_text.sound_on, aud_sd, led[8]); errors = errors + 1; end
+        uarts("mute"); uart(8'h0D); #100;
+        if (d.u_text.sound_on !== 1'b0 || aud_sd !== 1'b0) begin
+            $display("FAIL mute: sound_on=%b aud_sd=%b", d.u_text.sound_on, aud_sd); errors = errors + 1; end
+
+        if (errors == 0) $display("PASS kbd: insert, delete, backspace-up, xaviersobased, graph, Ctrl+F, clear, lp/hp/raw/filt/full/win/log/lin/sound/mute");
         $finish;
     end
 endmodule

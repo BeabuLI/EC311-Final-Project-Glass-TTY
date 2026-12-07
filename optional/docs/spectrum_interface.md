@@ -44,7 +44,7 @@ Allowed compile-time NUM_BANDS values are 8, 16, 32, 64, 128 and 256; default 32
 - Band j contains k = j*B through (j+1)*B-1.
 - Nominal band edges: j*8000/NUM_BANDS Hz through (j+1)*8000/NUM_BANDS Hz.
 
-With 32 bands, band 0 covers 0 to below 250 Hz, band 4 starts at 1 kHz, band 8 starts at 2 kHz, and band 31 covers 7750 to below 8000 Hz. **DC k=0 is included. Nyquist k=256 and negative-frequency bins k=257..511 are excluded.** Every band therefore combines exactly the same number of FFT values. The final nominal edge is 8 kHz; there is no separate Nyquist-point output.
+With 32 bands, band 0 covers 0 to below 250 Hz, band 4 starts at 1 kHz, band 8 starts at 2 kHz, and band 31 covers 7750 to below 8000 Hz. **DC k=0 is forced to zero power (it only carries the microphone offset), so band 0 sums k=1..BINS_PER_BAND-1. Nyquist k=256 and negative-frequency bins k=257..511 are excluded.** Every band therefore combines exactly the same number of FFT values. The final nominal edge is 8 kHz; there is no separate Nyquist-point output.
 
 Set the parameter at the instantiation, for example:
 

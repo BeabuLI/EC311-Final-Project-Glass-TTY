@@ -27,6 +27,11 @@ git diff --quiet origin/FFT-V1 -- rtl/fft_audio_top.sv rtl/fft_spectrum.sv \
   rtl/fft_spectrum_board.sv coefficients READMEFFT.md scripts/create_project.tcl
 ```
 
+## Changes to Tim's files (fft-v1 + audio update)
+
+- `rtl/fft_spectrum.sv`: FFT bin k=0 (DC / mic offset) is zeroed before the band sums, so band 0 no longer saturates with the low-pass bank. One-line change in the power stage.
+- `rtl/fft_spectrum_board.sv`, `scripts/create_project.tcl`, `constraints/Nexys-4-DDR-Master.xdc`: standalone build now includes the FIR playback (`fir/`).
+
 ## New / changed on *our* side only
 
 | Path | Change |
@@ -38,7 +43,14 @@ git diff --quiet origin/FFT-V1 -- rtl/fft_audio_top.sv rtl/fft_spectrum.sv \
 | `rtl/nexys_a7_vga_top.v` | Instantiate his `fft_audio_top` + frame buf |
 | `rtl/nexys_a7_main_top.v` | Mic / SW0 ports |
 | `vivado/nexys_a7_main.xdc` | Mic + SW0 pins |
-| `vivado/create_project_main.tcl` | Add his RTL/coeffs + recreate `fft_forward` IP with **his** settings |
+| `vivado/create_project_main.tcl` | Add his RTL/coeffs + `fir/` audio playback + recreate `fft_forward` IP with **his** settings |
+| `rtl/nexys_a7_vga_top.v` | `H_SHIFT` CRT position fix; `fir/audio_out` on AUD_PWM after the boot chime |
+| `rtl/vga_terminal.v` | `sound` / `mute`, `log` / `lin` commands |
+| `rtl/log_bands.v` | **New**: Tim's 256 bins (`NUM_BANDS=256`) -> 32 linear or quarter-octave bars, same stream API in and out |
+| `rtl/sv_axis_labels_log.v` | **New**: log-axis labels (uses `sv_font_rom`; `font_rom` is the 8x8 terminal font in this build) |
+| `rtl/spectrum_view.v` | `log_view` input: log labels + per-bar rainbow colors; 4-bit color out |
+| `rtl/color_gen.v` | Ly's rainbow generator, used once per bar with a constant position (solid, undithered) |
+| `fir/audio_out.v` | `GAIN_SHIFT` = 5 (x32) |
 
 ## What we did *not* do
 

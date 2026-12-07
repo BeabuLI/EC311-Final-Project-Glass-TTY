@@ -50,6 +50,10 @@ def main():
                 for band in range(count):
                     x = spectrum[band*size:(band+1)*size]
                     y = [value * selected[band*size+i] for i, value in enumerate(x)]
+                    if band == 0:
+                        # HDL zeroes the DC bin (k=0) before summing.
+                        x = [0j] + list(x[1:])
+                        y = [0j] + list(y[1:])
                     raw.append(round_away(sum(abs(value)**2 for value in x)))
                     filtered.append(round_away(sum(abs(value)**2 for value in y)))
                     # Conservative component-error bounds for the fixed-point

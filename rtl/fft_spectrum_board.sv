@@ -6,9 +6,12 @@ module fft_spectrum_board #(
     parameter integer NUM_BANDS = 32
 ) (
     input wire clk, reset_n, mic_data, sw_highpass,
+    input wire sw_audio_en,     // SW1: speaker on/off
+    input wire sw_audio_filt,   // SW2: 0 = raw mic audio, 1 = FIR output (SW0 picks LP/HP)
     output wire mic_clk, mic_lrsel,
     output wire aud_pwm, aud_sd,
-    output wire led_frame, led_error
+    output wire led_frame, led_error,
+    output wire led_audio       // LD2: lit while the speaker output is enabled
 );
     wire [7:0] band_index;
     wire [8:0] band_count;
@@ -26,9 +29,19 @@ module fft_spectrum_board #(
         .data_reset(data_reset), .data_error(led_error)
     );
 
-    // The physical amplifier is held disabled. No PWM generator is present.
-    assign aud_pwm = 1'b0;
-    assign aud_sd = 1'b0;
+    // Audio playback: second PDM capture on the shared MIC_DATA pin -> FIR
+    // (fir/audio_out.v, fir/audio_fir.v) -> sigma-delta bit stream.
+    wire pwm_bit, audio_active;
+    audio_out playback (
+        .clk(clk), .reset_n(reset_n), .mic_data(mic_data),
+        .enable(sw_audio_en), .highpass(sw_highpass), .filtered(sw_audio_filt),
+        .aud_pwm(pwm_bit), .active(audio_active)
+    );
+    // Push-pull: the 100 MHz sigma-delta stream is too fast for an open-drain
+    // output relying on the board pull-up.
+    assign aud_pwm = pwm_bit;
+    assign aud_sd = audio_active;   // amplifier shutdown is active low
+    assign led_audio = audio_active;
     assign led_frame = !data_reset && frame_id[4];
     // probe0[179:0] = valid, last, selected filter, frame id, count, index,
     //  original power, filtered power.
