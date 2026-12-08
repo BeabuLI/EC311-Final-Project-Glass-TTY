@@ -1,55 +1,60 @@
 # Build and verification
 
-Commands below run from the project root. For a simple overview, see the [READMEFFT](../READMEFFT.md).
+Run commands from the repository root. See [READMEFFT](../../READMEFFT.md) for the module and signal overview and [spectrum interface](spectrum_interface.md) for integration details.
 
-## Configure and build
+## Hardware files
 
-For a source-only checkout, keep `rtl/`, `constraints/`, the two `coefficients/filter_bank*.mem` files, and `scripts/create_project.tcl`. The entire `tb/` folder is optional for hardware builds. The script recreates the project and FFT/ILA IP using Vivado 2026.1. Include `tb/` and its memory fixtures only when you want the supplied simulations.
+The build requires all six SystemVerilog files in `rtl/`, [Nexys-4-DDR-Master.xdc](../../constraints/Nexys-4-DDR-Master.xdc), [create_project.tcl](../../scripts/create_project.tcl), and these coefficient files:
 
-Create a fresh hardware project with:
+- [filter_bank0.mem](../../coefficients/filter_bank0.mem): 2 kHz low-pass.
+- [filter_bank1.mem](../../coefficients/filter_bank1.mem): 2 kHz high-pass.
+- [lowpass_250hz.mem](../../coefficients/lowpass_250hz.mem): 250 Hz low-pass.
+
+SW1 up selects the 250 Hz low-pass regardless of SW0. With SW1 down, SW0 down selects the 2 kHz low-pass and SW0 up selects the 2 kHz high-pass. Selection is held for each audio frame. `frame_filter[1:0]` reports 0 for 2 kHz LP, 1 for 2 kHz HP and 2 for 250 Hz LP.
+
+The `optional/` folder is not required for hardware builds. Testbenches, simulation vectors, generated IP, Vivado projects, bitstreams and probe files are not included in this source-only checkout.
+
+## Create and build the project
+
+With Vivado 2026.1 on PATH:
 
 ```powershell
 vivado -mode batch -source scripts/create_project.tcl
 ```
 
-Then open the generated project and choose **Generate Bitstream**. If you also include [verify_project.tcl](../scripts/verify_project.tcl), `vivado -mode batch -source scripts/verify_project.tcl -tclargs bitstream` builds/checks hardware without simulation. The `sim` and `all` actions require the testbench folder.
+Open the generated `vivado/fft_audio.xpr` and choose **Generate Bitstream**. The script recreates the configured FFT and 181-bit ILA IP for the Nexys4 DDR / Nexys A7-100T (`xc7a100tcsg324-1`). No testbench is required. The implementation top is `fft_spectrum_board`.
 
-Open [vivado/fft_audio.xpr](../vivado/fft_audio.xpr). The implementation top is `fft_spectrum_board`; the simulation top is `tb_spectrum`. Run Behavioral Simulation, then Run All, to execute the tests. Generate Bitstream builds the board wrapper and its ILA. LD0 is a frame heartbeat; LD1 indicates an error. CPU RESET restarts the data path. No external data pins are assigned: the spectrum interface stays inside the FPGA.
-
-To select 64 bands instead of 32, run this from the project folder with Vivado on PATH:
+To select 64 bands instead of the default 32:
 
 ```powershell
 vivado -mode batch -source scripts/create_project.tcl -tclargs 64
-vivado -mode batch -source scripts/verify_project.tcl -tclargs all
 ```
 
-Supported band counts are **8, 16, 32, 64, 128 and 256**. Omit `-tclargs 64` to configure the default 32. For integration in another top-level module, set `.NUM_BANDS(64)` on `fft_audio_top` or `fft_spectrum`; the port widths stay the same. Rebuilding the bitstream is required to change this parameter.
+Supported values are 8, 16, 32, 64, 128 and 256. Changing the band count or coefficient files requires rebuilding the bitstream.
 
-The current build outputs [fft_spectrum_board.bit](../vivado/fft_audio.runs/impl_1/fft_spectrum_board.bit) and [debug_nets.ltx](../vivado/fft_audio.runs/impl_1/debug_nets.ltx). Use these together in Hardware Manager to inspect internal data. Older audio-loopback build files may remain in generated directories; they are not the current design.
-
-## Change the filter responses
-
-The [coefficient generator](../scripts/generate_filters.py) accepts custom complex responses or impulse taps in JSON. Both ROM banks contain 512 natural-order complex coefficients, each component signed Q2.16. The former real-output symmetry and 257-tap limits have been removed because the FPGA no longer reconstructs time-domain audio. See the [guide](spectrum_interface.md) for file formats and numeric limits.
+The existing optional hardware verification script can also build and check the project after creation:
 
 ```powershell
-python scripts/generate_filters.py --cutoff 2000
-# Or: python scripts/generate_filters.py --bank0 response0.json --bank1 response1.json
-python scripts/generate_spectrum_vectors.py
-python scripts/test_filters.py
-vivado -mode batch -source scripts/create_project.tcl -tclargs 32
-vivado -mode batch -source scripts/verify_project.tcl -tclargs all
+vivado -mode batch -source optional/verification/verify_project.tcl -tclargs bitstream
 ```
 
-Python uses only the standard library. If Python is not on PATH, this machine also has it at `C:/Users/twrig/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe`.
+The standard flow produces `vivado/fft_audio.runs/impl_1/fft_spectrum_board.bit` and matching `debug_nets.ltx`. Load both in Hardware Manager. LD0 indicates completed frames; LD1 indicates an error. CPU RESET restarts processing. See the [ILA field mapping](spectrum_interface.md#board-validation-and-ila) for probes and trigger settings.
 
-## Verification
+## Change filter responses
 
-Processing runs continuously on live audio: 16 kHz PCM and one 512-sample spectrum every 32 ms (31.25 updates/s), with capture buffered during computation. The FFT's **Non-Realtime** throttle setting allows gaps between PCM transfers; it is required by the current input protocol. See [real-time operation and consumer timing](spectrum_interface.md#real-time-operation-and-the-fft-throttle-setting). Run `vivado -mode batch -source scripts/verify_realtime.tcl` for the sustained input/deadline check.
+The [generator](../filterGeneration/generate_filters.py) uses only the Python standard library. Run it from the repository root:
 
-For individual modules, start with the [waveform testbench guide](../tb/waveforms/README.md). Seven short examples cover the FIFO, microphone capture, complex filter, FFT IP, band aggregation, complete frontend, and board wiring. The guide includes expected values and a script that opens each waveform in Vivado.
+```powershell
+python optional/filterGeneration/generate_filters.py
+# Custom JSON responses can replace any bank:
+# python optional/filterGeneration/generate_filters.py --bank0 response0.json --bank1 response1.json --bank2 response2.json
+python optional/filterGeneration/test_filters.py
+```
 
-[scripts/generate_spectrum_vectors.py](../scripts/generate_spectrum_vectors.py) computes independent floating-point DFT references. [tb/tb_spectrum.sv](../tb/tb_spectrum.sv) tests all six supported band counts, paired original/filtered powers, both switch selections, a general complex response, DC, Nyquist rejection, silence, impulses, mixed tones, full-scale and off-bin signals, input gaps, output stalls, metadata, modeled microphone capture, and overrun/reset behavior. `PASS tb_spectrum` marks completion. The old generator entry point redirects to the spectrum generator.
+Without overrides, it recreates the supplied 2 kHz LP/HP and 250 Hz LP banks. It writes all three `.mem` files and `filters.json` metadata into the root `coefficients/` folder. The existing [filters.json](../filterGeneration/filters.json) records the supplied responses. The interface guide explains [custom JSON formats](spectrum_interface.md#filter-files).
 
-Use `sim` or `bitstream` instead of `all` for a single verification step. Timing, utilization, I/O and DRC reports are in [vivado/reports/](../vivado/reports). Physical board operation must still be checked on hardware.
+## Verification scope
 
-Validated on 2026-12-01 across the band-count matrix and focused regression: all six supported counts and the custom complex response passed, covering 4,288 paired band values against independent DFT references. The 256-band test also checked 4,096 complex FFT values, observing at most eight counts of component error. Microphone timing, SW0 selection, held output data, capture overrun and reset recovery passed; all five Python tests passed. The default 32-band board build met 100 MHz timing with +0.947 ns setup and +0.035 ns hold slack, passed its debug bus-skew constraints, and generated a bitstream with zero DRC errors. Remaining DRC warnings concern DSP pipelining and generated debug-hub LUT/unused-net checks. Physical hardware remains untested.
+The full development project passed Python coefficient tests, all six band-count configurations, a general complex response, microphone timing, stalls, overrun/reset recovery, SW1 priority and sustained real-time processing. The 2026-12-07 SW1 build met 100 MHz timing with +0.489 ns setup and +0.038 ns hold slack and zero DRC errors. These results describe the development build; a new build should be checked independently. Physical board testing remains separate.
+
+Existing optional vector-generation and Vivado simulation scripts require the full development `tb/` folder and its memory fixtures, which are not included here. In particular, the `sim` and `all` actions of the verification script require those files; use `bitstream` for this hardware-only checkout. No simulation dependencies are needed to create or build the FPGA design.

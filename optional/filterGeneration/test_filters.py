@@ -3,7 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from optional.filterGeneration.generate_filters import default_filters, encode_response, load_response, transform
+from generate_filters import default_filters, encode_response, load_response, transform
 
 
 class FilterTests(unittest.TestCase):

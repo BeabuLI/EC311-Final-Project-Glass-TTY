@@ -8,7 +8,6 @@ module pdm_capture #(
     input  wire               clk,
     input  wire               rst,
     input  wire               mic_data,
-
     output reg                mic_clk,
     output reg                sample_tick,
     output reg signed [15:0]  pcm_sample,
@@ -19,7 +18,6 @@ module pdm_capture #(
     localparam integer HALF_PERIOD_BITS = (MIC_HALF_PERIOD < 2) ? 1 : $clog2(MIC_HALF_PERIOD);
     localparam [HALF_PERIOD_BITS-1:0] HALF_PERIOD_END = HALF_PERIOD_BITS'(MIC_HALF_PERIOD - 1);
     localparam [HALF_PERIOD_BITS-1:0] CAPTURE_COUNT = HALF_PERIOD_BITS'(MIC_HALF_PERIOD - 1 - CAPTURE_LEAD);
-
     reg [HALF_PERIOD_BITS-1:0] half_period;
     reg [6:0] decimation_count;
     reg [WARMUP_BITS-1:0] warmup_count;
@@ -45,7 +43,6 @@ module pdm_capture #(
             end else begin
                 half_period <= half_period + 1'b1;
             end
-
             pdm_valid <= !mic_clk && half_period == CAPTURE_COUNT;
             if (!mic_clk && half_period == CAPTURE_COUNT) pdm_bit <= mic_data;
         end
@@ -90,14 +87,11 @@ module pdm_capture #(
                 delay1 <= decimated;
                 difference1 <= decimated - delay1;
             end
-
             if (comb_valid[1]) begin
                 delay2 <= difference1;
                 difference2 <= difference1 - delay2;
             end
-
             pcm_valid <= comb_valid[2] && warmup_count == WARMUP_END;
-            
             if (comb_valid[2]) begin
                 delay3 <= difference2;
                 // The CIC full-scale gain is 125^3. Dividing by 64 gives

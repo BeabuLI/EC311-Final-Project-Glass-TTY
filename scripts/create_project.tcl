@@ -82,7 +82,7 @@ foreach {module width} {fft_forward 16} {
 if {[llength [get_ips -quiet spectrum_ila]] == 0} {
     create_ip -name ila -vendor xilinx.com -library ip -module_name spectrum_ila
 }
-set_property -dict [list CONFIG.C_NUM_OF_PROBES {1} CONFIG.C_PROBE0_WIDTH {180} \
+set_property -dict [list CONFIG.C_NUM_OF_PROBES {1} CONFIG.C_PROBE0_WIDTH {181} \
     CONFIG.C_DATA_DEPTH {1024} CONFIG.C_INPUT_PIPE_STAGES {2}] [get_ips spectrum_ila]
 generate_target all [get_ips spectrum_ila]
 set_property top fft_spectrum_board [get_filesets sources_1]

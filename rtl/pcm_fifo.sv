@@ -9,11 +9,9 @@ module pcm_fifo (
     output wire [15:0] data_out,
     output wire        empty,
     output wire        full,
-
     output reg  [9:0]  count
 );
     (* ram_style = "distributed" *) reg [15:0] samples [0:511];
-
     reg [8:0] write_pointer, read_pointer;
     wire write_sample = push && !full && !rst;
     wire read_sample = pop && !empty && !rst;
@@ -24,7 +22,6 @@ module pcm_fifo (
 
     always @(posedge clk) begin
         if (write_sample) samples[write_pointer] <= data_in;
-        
         if (rst) begin
             write_pointer <= 0;
             read_pointer <= 0;

@@ -1,6 +1,6 @@
 """Independent floating-point DFT references for all supported band counts."""
 import math
-from optional.filterGeneration.generate_filters import ROOT, transform, round_away, encode_response, write_bank
+from generate_filters import ROOT, transform, round_away, encode_response, write_bank
 
 
 def signed18(value):
@@ -19,7 +19,7 @@ def write_values(path, values, digits=16):
 
 def main():
     output = ROOT / "tb/vectors"
-    output.mkdir(exist_ok=True)
+    output.mkdir(parents=True, exist_ok=True)
     samples = []
     for frame in range(8):
         for n in range(512):

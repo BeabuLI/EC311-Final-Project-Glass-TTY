@@ -1,5 +1,5 @@
 # Shared setup for the GUI viewer and the separate batch checks.
-set waveform_root [file normalize [file join [file dirname [info script]] ..]]
+set waveform_root [file normalize [file join [file dirname [info script]] .. ..]]
 set waveform_modules {pcm_fifo pdm_capture frequency_bin_filter fft_forward fft_spectrum fft_audio_top fft_spectrum_board}
 proc launch_module_waveform {module} {
     global waveform_root waveform_modules

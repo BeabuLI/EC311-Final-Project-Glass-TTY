@@ -1,11 +1,11 @@
-"""Generate two complex frequency-response banks for the spectrum data path."""
+"""Generate three complex frequency-response banks for the spectrum data path."""
 import argparse
 import cmath
 import json
 import math
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 NFFT = 512
 SAMPLE_RATE = 16000
 COEFF_SCALE = 1 << 16
@@ -86,29 +86,31 @@ def write_bank(path, words):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cutoff", type=float, default=2000, help="Default LP/HP crossover in Hz (default 2000).")
-    parser.add_argument("--taps", type=int, default=129, help="Default Hamming FIR length (default 129).")
+    parser.add_argument("--cutoff", type=float, default=2000, help="Default SW0 LP/HP crossover in Hz (default 2000).")
+    parser.add_argument("--taps", type=int, default=129, help="Default SW0 Hamming FIR length (default 129).")
     parser.add_argument("--bank0", type=Path, help="Custom response JSON for SW0=0.")
     parser.add_argument("--bank1", type=Path, help="Custom response JSON for SW0=1.")
+    parser.add_argument("--bank2", type=Path, help="Custom response JSON for the SW1 override (default 250 Hz LP).")
     parser.add_argument("--output", type=Path, default=ROOT / "coefficients")
     args = parser.parse_args()
     try:
         defaults = default_filters(args.cutoff, args.taps)
         banks = [load_response(path) if path else defaults[index]
                  for index, path in enumerate((args.bank0, args.bank1))]
+        banks.append(load_response(args.bank2) if args.bank2 else default_filters(250, 129)[0])
         words = [encode_response(taps) for taps in banks]
     except (ValueError, OSError, TypeError, json.JSONDecodeError) as error:
         parser.error(str(error))
     args.output.mkdir(parents=True, exist_ok=True)
-    for index in range(2):
-        write_bank(args.output / f"filter_bank{index}.mem", words[index])
+    for name, bank_words in zip(("filter_bank0.mem", "filter_bank1.mem", "lowpass_250hz.mem"), words):
+        write_bank(args.output / name, bank_words)
     metadata = {"sample_rate_hz": SAMPLE_RATE, "fft_length": NFFT, "block_samples": 512,
                 "default_cutoff_hz": args.cutoff, "coefficient_format": "signed 18-bit Q2.16, imag above real",
-                "banks": [{"source": str(path) if path else ("lowpass" if index == 0 else "highpass"),
+                "banks": [{"source": str(path) if path else ("lowpass", "highpass", "lowpass_250hz")[index],
                            "impulse_response": [json_value(value) for value in banks[index]]}
-                          for index, path in enumerate((args.bank0, args.bank1))]}
+                          for index, path in enumerate((args.bank0, args.bank1, args.bank2))]}
     (args.output / "filters.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote two 512-bin coefficient banks to {args.output}")
+    print(f"Wrote three 512-bin coefficient banks to {args.output}")
 
 
 if __name__ == "__main__":

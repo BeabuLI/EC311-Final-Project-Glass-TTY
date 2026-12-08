@@ -1,5 +1,5 @@
 # Continuous microphone input, 16 kHz PCM, largest supported band count.
-set root [file normalize [file join [file dirname [info script]] ..]]
+set root [file normalize [file join [file dirname [info script]] .. ..]]
 open_project [file join $root vivado fft_audio.xpr]
 set bench [file join $root tb tb_realtime.sv]
 if {![llength [get_files -quiet [list $bench]]]} {add_files -norecurse -fileset sim_1 [list $bench]}

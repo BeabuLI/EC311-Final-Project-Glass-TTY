@@ -21,7 +21,8 @@ Microphone -> PDM capture -> PCM FIFO -> FFT -> filter -> band powers
 - **Clock:** 100 MHz from the Nexys4 DDR / Nexys A7-100T.
 - **Microphone:** onboard mono PDM audio.
 - **CPU RESET:** restarts capture and processing.
-- **SW0:** down = low-pass; up = high-pass. Default cutoff: 2 kHz.
+- **SW0:** down = 2 kHz low-pass; up = 2 kHz high-pass, while SW1 is down.
+- **SW1:** up = 250 Hz low-pass, overriding SW0. Down restores SW0 selection. Switch changes apply at the next audio-frame start.
 - **band_ready:** receiver is ready to accept a band.
 
 ## Outputs
@@ -33,7 +34,7 @@ Read these together; each output describes **one band**:
 - **band_count:** the configured number of bands, normally 32.
 - **band_valid:** data is meaningful. A rising clock transfers it when **band_valid AND band_ready** are high.
 - **frame_id / frame_last:** identify the audio frame and mark its final band.
-- **frame_filter:** selected filter bank: 0 or 1.
+- **frame_filter[1:0]:** selected filter: 0 = 2 kHz low-pass, 1 = 2 kHz high-pass, 2 = 250 Hz low-pass.
 - **data_reset / data_error:** reset/partial-frame discard and fault indicators.
 
 The frontend drives microphone clock/channel-select pins. **LD0 blinks as frames complete; LD1 indicates an error.** Inspect the internal spectrum data through the ILA.
@@ -42,7 +43,7 @@ Defaults: **32 linear bands, 16 kHz audio, 31.25 updates/s**. `NUM_BANDS` suppor
 
 ## Build
 
-For a source-only branch, keep `rtl/`, `constraints/`, both filter `.mem` files in `coefficients/`, [create_project.tcl](scripts/create_project.tcl), and this README. With **Vivado 2026.1** on PATH, run from the project root:
+For a source-only branch, keep `rtl/`, `constraints/`, all three filter `.mem` files in `coefficients/` (including `lowpass_250hz.mem`), [create_project.tcl](scripts/create_project.tcl), and this README. With **Vivado 2026.1** on PATH, run from the project root:
 
 ```powershell
 vivado -mode batch -source scripts/create_project.tcl
@@ -50,4 +51,4 @@ vivado -mode batch -source scripts/create_project.tcl
 
 Then open the generated [Vivado project](vivado/fft_audio.xpr) and choose **Generate Bitstream**. The script recreates the FFT/ILA IP; the `tb/` folder and existing generated Vivado files are not required for hardware builds.
 
-Optional guides in the full checkout: [interface and integration](docs/spectrum_interface.md), [build and verification](docs/build_and_test.md), and [module waveform testbenches](tb/waveforms/README.md). These extra folders are not required in the minimal hardware branch.
+Optional guides: [interface and integration](optional/docs/spectrum_interface.md) and [build and verification](optional/docs/build_and_test.md). Filter-generation tools are in `optional/filterGeneration/`. Testbenches and generated build files are not included in this source-only checkout.

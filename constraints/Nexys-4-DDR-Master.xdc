@@ -11,7 +11,7 @@ create_clock -name sys_clk -period 10.00 -waveform {0 5} [get_ports {clk}];
 ##Switches
 
 set_property -dict { PACKAGE_PIN J15   IOSTANDARD LVCMOS33 } [get_ports { sw_highpass }]; #IO_L24N_T3_RS0_15 Sch=sw[0]
-#set_property -dict { PACKAGE_PIN L16   IOSTANDARD LVCMOS33 } [get_ports { SW[1] }]; #IO_L3N_T0_DQS_EMCCLK_14 Sch=sw[1]
+set_property -dict { PACKAGE_PIN L16   IOSTANDARD LVCMOS33 } [get_ports { sw_lowpass250 }]; #IO_L3N_T0_DQS_EMCCLK_14 Sch=sw[1]
 #set_property -dict { PACKAGE_PIN M13   IOSTANDARD LVCMOS33 } [get_ports { SW[2] }]; #IO_L6N_T0_D08_VREF_14 Sch=sw[2]
 #set_property -dict { PACKAGE_PIN R15   IOSTANDARD LVCMOS33 } [get_ports { SW[3] }]; #IO_L13N_T2_MRCC_14 Sch=sw[3]
 #set_property -dict { PACKAGE_PIN R17   IOSTANDARD LVCMOS33 } [get_ports { SW[4] }]; #IO_L12N_T1_MRCC_14 Sch=sw[4]
@@ -260,6 +260,8 @@ set_property CONFIG_VOLTAGE 3.3 [current_design]
 set_false_path -from [get_ports reset_n]
 # SW0 is asynchronous; filter_sync synchronizes it before frame selection.
 set_false_path -from [get_ports sw_highpass] -to [get_cells -hier -regexp {.*filter_sync_reg\[0\]}]
+# SW1 has its own synchronizer before the frame-latched priority selector.
+set_false_path -from [get_ports sw_lowpass250] -to [get_cells -hier -regexp {.*lowpass250_sync_reg\[0\]}]
 # With LRSEL low, the microphone updates after mic_clk falls. The only
 # mic_data capture register is enabled 200 ns later, in the stable window.
 set_false_path -from [get_ports mic_data] -to [get_cells -hier -filter {NAME =~ */pdm_bit_reg}]

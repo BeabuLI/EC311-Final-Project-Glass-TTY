@@ -1,5 +1,5 @@
 # Run in batch mode. Select sim, bitstream, or all using -tclargs.
-set root [file normalize [file join [file dirname [info script]] ..]]
+set root [file normalize [file join [file dirname [info script]] .. ..]]
 set project_file [file join $root vivado fft_audio.xpr]
 set action [lindex $argv 0]
 if {$action eq ""} {set action all}

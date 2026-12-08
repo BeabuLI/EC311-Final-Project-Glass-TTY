@@ -2,13 +2,13 @@
 
 ## Modules and clocks
 
-Instantiate [fft_audio_top](../rtl/fft_audio_top.sv) to use the onboard PDM microphone, CPU RESET and SW0. Instantiate [fft_spectrum](../rtl/fft_spectrum.sv) if your top-level module already supplies signed 16-bit PCM at 16 kHz. Both expose the same spectrum data stream. The defaults are 32 bands and the supplied 2 kHz low-pass/high-pass banks.
+Instantiate [fft_audio_top](../../rtl/fft_audio_top.sv) to use the onboard PDM microphone, CPU RESET, SW0 and SW1. Instantiate [fft_spectrum](../../rtl/fft_spectrum.sv) if your top-level module already supplies signed 16-bit PCM at 16 kHz. Both expose the same spectrum data stream. The defaults are 32 bands and the supplied 2 kHz low-pass/high-pass banks plus a 250 Hz low-pass bank selected by SW1 up, overriding SW0.
 
 The microphone frontend expects a 100 MHz `clk`. All data and handshake signals are in that clock domain. The PCM core uses synchronous active-high `rst`; the microphone frontend accepts the board's active-low `reset_n` and synchronizes reset release. If the VGA module uses a different pixel clock, cross domains through an appropriate asynchronous FIFO or dual-clock frame buffer. Do not sample the multi-bit spectrum buses directly with an unrelated clock.
 
-When integrating into another Vivado project, add the frontend/core RTL plus [pdm_capture.sv](../rtl/pdm_capture.sv), [pcm_fifo.sv](../rtl/pcm_fifo.sv), and [frequency_bin_filter.sv](../rtl/frequency_bin_filter.sv). Include the configured `fft_forward` IP and both coefficient `.mem` files as project sources so Vivado stages them for synthesis and simulation. The PCM-only core needs the FFT, bin filter and coefficient files; it does not need the microphone frontend or FIFO. The inverse FFT IP is not a dependency.
+When integrating into another Vivado project, add the frontend/core RTL plus [pdm_capture.sv](../../rtl/pdm_capture.sv), [pcm_fifo.sv](../../rtl/pcm_fifo.sv), and [frequency_bin_filter.sv](../../rtl/frequency_bin_filter.sv). Include the configured `fft_forward` IP and all three coefficient `.mem` files, including `lowpass_250hz.mem`, as project sources so Vivado stages them for synthesis and simulation. The PCM-only core needs the FFT, bin filter and coefficient files; it does not need the microphone frontend or FIFO. The inverse FFT IP is not a dependency.
 
-The standalone [fft_spectrum_board](../rtl/fft_spectrum_board.sv) connects the stream to an ILA with `band_ready=1`. It is a hardware validation wrapper, not the display implementation. Replace its ILA consumer with the other team's module, or instantiate the frontend in their top-level design.
+The standalone [fft_spectrum_board](../../rtl/fft_spectrum_board.sv) connects the stream to an ILA with `band_ready=1`. It is a hardware validation wrapper, not the display implementation. Replace its ILA consumer with the other team's module, or instantiate the frontend in their top-level design.
 
 ## Stable interface
 
@@ -22,16 +22,16 @@ The standalone [fft_spectrum_board](../rtl/fft_spectrum_board.sv) connects the s
 | `band_ready` | Input | 1 | Consumer accepts the current band on this clock edge |
 | `frame_last` | Output | 1 | This is the final band of the frame |
 | `frame_id` | Output | 32 | Starts at zero after reset; increments after final-band transfer; wraps modulo 2^32 |
-| `frame_filter` | Output | 1 | Response used for the whole frame: 0=bank0, 1=bank1 |
+| `frame_filter` | Output | 2 | Response for the whole frame: 0=2 kHz LP, 1=2 kHz HP, 2=250 Hz LP |
 | `data_reset` | Frontend output | 1 | Active-high synchronized reset/fault indication for the consumer |
 | `data_error` | Frontend output | 1 | Sticky overrun/FFT-frame fault; CPU RESET clears it |
 | `frame_error` | PCM core output | 1 | Sticky FFT framing error; synchronous rst clears it |
 
-The data widths do not change with NUM_BANDS. The microphone frontend's remaining signals are `clk`, `reset_n`, `mic_data`, `sw_highpass`, `mic_clk` and `mic_lrsel`. No spectrum bus needs a physical PACKAGE_PIN constraint when connected between modules inside the FPGA.
+The data widths do not change with NUM_BANDS. The microphone frontend's remaining signals are `clk`, `reset_n`, `mic_data`, `sw_highpass`, `sw_lowpass250`, `mic_clk` and `mic_lrsel`. No spectrum bus needs a physical PACKAGE_PIN constraint when connected between modules inside the FPGA.
 
 A transfer occurs **only at a rising clk edge with band_valid AND band_ready high**. When valid is high and ready is low, both powers, index, count, last, frame ID and selected-filter metadata remain unchanged. Signals may be undefined while valid is low. The producer never waits for ready before asserting valid.
 
-Each frame emits exactly NUM_BANDS transfers in ascending order, and original/filtered powers always refer to the same microphone frame and same frequency interval. The selected SW0 value is latched when the first PCM sample of a frame is accepted. Changes during the frame affect a later frame, never half of the current frame. Store both values from the same transfer together.
+Each frame emits exactly NUM_BANDS transfers in ascending order, and original/filtered powers always refer to the same microphone frame and same frequency interval. Both switches are synchronized. SW1 up selects mode 2 regardless of SW0; with SW1 down, SW0 chooses mode 0 or 1. The resulting mode is latched when the first PCM sample of a frame is accepted. Changes during the frame affect a later frame, never half of the current frame. Store both values from the same transfer together.
 
 The core calculates all band sums before publishing them. Downstream logic should assemble a complete frame and commit it when `frame_last` transfers. On `data_reset`, discard any partial frame. A 60 Hz renderer can reuse the latest complete spectrum between data updates; no video timing is generated here.
 
@@ -51,7 +51,7 @@ Set the parameter at the instantiation, for example:
 ```verilog
 fft_audio_top #(.NUM_BANDS(64)) spectrum_source (
     .clk(clk100), .reset_n(cpu_reset_n),
-    .mic_data(mic_data), .sw_highpass(sw0),
+    .mic_data(mic_data), .sw_highpass(sw0), .sw_lowpass250(sw1),
     .mic_clk(mic_clk), .mic_lrsel(mic_lrsel),
     .band_index(band_index), .band_count(band_count),
     .original_power(original_power), .filtered_power(filtered_power),
@@ -96,23 +96,17 @@ Keep the AMD FFT **Throttle Scheme = Non-Realtime** for this implementation. Thi
 
 The display-side integration should accept each short band burst into a frame buffer, keeping `band_ready=1` while it arrives. Rendering can then read the most recent complete frame on its own schedule. The producer's real-time guarantee depends on a bounded consumer stall; holding ready low indefinitely will exhaust any finite capture buffer. The supplied board wrapper always accepts the stream.
 
-Run the sustained deadline check with:
-
-```powershell
-vivado -mode batch -source scripts/verify_realtime.tcl
-```
-
-[tb_realtime.sv](../tb/tb_realtime.sv) supplies uninterrupted modeled 2 MHz PDM / 16 kHz PCM over eight frames, using 256 bands (the largest output burst). It checks PCM cadence, consecutive frame/band transfers, a 32 ms output cadence within 0.1 ms, a 2 ms deadline from the final accepted sample to the final band, and FIFO occupancy below 64 of 512 entries. The system clock is slowed to 4 MHz with the existing microphone-divider parameter adjusted to preserve the actual PDM/PCM rates, giving processing 25 times fewer cycles per audio interval than the 100 MHz hardware. The separate capture waveform/regression checks exercise the actual 100 MHz microphone clock divider. These checks assume `band_ready=1` and validate simulation behavior; physical microphone operation is a separate hardware check.
+The full development checkout includes a sustained deadline test; its testbench and vectors are not included in this source-only repository. That test supplies uninterrupted modeled 2 MHz PDM / 16 kHz PCM over eight frames, using 256 bands (the largest output burst). It checks PCM cadence, consecutive frame/band transfers, a 32 ms output cadence within 0.1 ms, a 2 ms deadline from the final accepted sample to the final band, and FIFO occupancy below 64 of 512 entries. The system clock is slowed to 4 MHz with the existing microphone-divider parameter adjusted to preserve the actual PDM/PCM rates, giving processing 25 times fewer cycles per audio interval than the 100 MHz hardware. The separate capture waveform/regression checks exercise the actual 100 MHz microphone clock divider. These checks assume `band_ready=1` and validate simulation behavior; physical microphone operation is a separate hardware check.
 
 Validated in Vivado/XSim 2026.1 on 2026-12-01: **8 consecutive frames, 4096 accepted PCM samples, 256 bands/frame, 32.000 ms frame spacing, peak FIFO occupancy 21/512, and maximum final-sample-to-final-band latency 1.355250 ms at the 4 MHz stress clock**. No capture overrun or frame fault occurred. This is a sustained simulation result under the stated consumer contract, not a physical board measurement.
 
 ## Filter files
 
-SW0 down selects [filter_bank0.mem](../coefficients/filter_bank0.mem), up selects [filter_bank1.mem](../coefficients/filter_bank1.mem). Defaults are complementary 129-tap Hamming low-pass/high-pass responses with a 2 kHz crossover. The live data path multiplies FFT values by H[k]; it performs no inverse FFT or time-domain convolution.
+With SW1 down, SW0 down selects [filter_bank0.mem](../../coefficients/filter_bank0.mem), and SW0 up selects [filter_bank1.mem](../../coefficients/filter_bank1.mem). These remain complementary 129-tap Hamming low-pass/high-pass responses with a 2 kHz crossover. SW1 up overrides either SW0 position with [lowpass_250hz.mem](../../coefficients/lowpass_250hz.mem), a 129-tap Hamming low-pass with nominal 250 Hz cutoff (approximately -6 dB there). The live data path multiplies FFT values by H[k]; it performs no inverse FFT or time-domain convolution.
 
 Each memory file has 512 nine-digit hex words. Bits [17:0] contain signed real Q2.16; bits [35:18] contain signed imaginary Q2.16. Each component must fit [-2, 2); 1.0 is encoded as 65536. Coefficients are loaded into the bitstream; changing files requires rebuilding.
 
-The generator accepts one of these JSON formats:
+The generator writes all three banks. `--bank0` and `--bank1` replace the SW0 responses, while `--bank2` replaces the SW1 override; without `--bank2`, it regenerates the supplied 250 Hz response. Each custom file accepts one of these JSON formats:
 
 ```json
 {"sample_rate_hz":16000,"impulse_response":[0.25,0.5,0.25]}
@@ -124,27 +118,31 @@ The generator accepts one of these JSON formats:
 
 Values can be real numbers or `[real,imaginary]` pairs. Supply 1..512 impulse taps or 2..512 uniformly spaced full-spectrum frequency samples. Entry k of an M-sample response is H(k*16000/M Hz), including the negative-frequency half. A 512-entry frequency response specifies the hardware bins directly to coefficient precision. Shorter frequency responses are converted offline to an impulse response and evaluated on the 512-point grid. No bins are dropped to satisfy the former reconstruction tap limit. Conjugate symmetry is no longer required, because the outputs are powers rather than reconstructed real audio. An offline IDFT used by the Python loader does not instantiate an inverse FFT in the FPGA.
 
-Regenerate references after changing coefficients, then simulate and rebuild using the commands in the [READMEFFT](../READMEFFT.md).
+Use [generate_filters.py](../filterGeneration/generate_filters.py) to regenerate the coefficient banks, then rebuild using the [build guide](build_and_test.md). Simulation reference generation requires the full development testbench checkout.
 
 ## Board validation and ILA
 
-The board top uses the supplied [master constraints](../constraints/Nexys-4-DDR-Master.xdc). E3 is clk, C12 is reset_n, J15 is SW0, J5/H5/F5 are the microphone, and H17/K15 are the frame-heartbeat/error LEDs. A11 and D12 are held low to keep the former audio output disabled. The internal data buses are not constrained as external I/O.
+The board top uses the supplied [master constraints](../../constraints/Nexys-4-DDR-Master.xdc). E3 is clk, C12 is reset_n, J15 is SW0, L16 is SW1, J5/H5/F5 are the microphone, and H17/K15 are the frame-heartbeat/error LEDs. A11 and D12 are held low to keep the former audio output disabled. The internal data buses are not constrained as external I/O.
 
-The ILA has one 180-bit probe with two input pipeline stages. Its fields remain aligned:
+The ILA has one 181-bit probe with two input pipeline stages. Its fields remain aligned:
 
 | probe0 bits | Field |
 |---|---|
-| 179 | band_valid |
-| 178 | frame_last |
-| 177 | frame_filter |
+| 180 | band_valid |
+| 179 | frame_last |
+| 178:177 | frame_filter[1:0] |
 | 176:145 | frame_id |
 | 144:136 | band_count |
 | 135:128 | band_index |
 | 127:64 | original_power |
 | 63:0 | filtered_power |
 
-Load the matching bitstream and debug_nets.ltx in Hardware Manager. Trigger on bit 179 becoming high to capture a band burst; only decode valid samples. This diagnostic wrapper is optional when the display team's consumer is connected. AMD documents the matching probe file in [Writing Debug Probes Information](https://docs.amd.com/r/en-US/ug908-vivado-programming-debugging/Writing-Debug-Probes-Information).
+Load the matching bitstream and debug_nets.ltx in Hardware Manager. Trigger on bit 180 becoming high to capture a band burst; only decode valid samples. This diagnostic wrapper is optional when the display team's consumer is connected. AMD documents the matching probe file in [Writing Debug Probes Information](https://docs.amd.com/r/en-US/ug908-vivado-programming-debugging/Writing-Debug-Probes-Information).
 
 ## Validation precision
 
 The reference generator uses an independent floating-point DFT. The finest-band test also checks every real and imaginary FFT component against its rounded reference, with a 15-count limit. Power tolerances are propagated from conservative 16-count raw component and 65-count filtered component bounds; they are not arbitrary percentages of the measured band power. The validated vectors observed a maximum FFT component error of eight counts. Small leakage/stopband values therefore include finite-precision effects and should not be assumed to be exact zeros.
+
+## SW1 priority regression
+
+The full development checkout passed a dedicated SW1 regression on 2026-12-07. It checked modeled PDM input at 125 Hz and 1 kHz, all four switch combinations, changes during a frame, held metadata under backpressure, and the 250 Hz passband/stopband. The testbench is not included here. `frame_filter` is two bits; downstream consumers must use that width.
