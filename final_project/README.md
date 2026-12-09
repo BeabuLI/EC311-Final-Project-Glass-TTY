@@ -38,12 +38,10 @@ specs.md        what is in the design and how to use it
 
 ## Who wrote what
 
-| Block | Files | Author |
-|---|---|---|
-| FFT pipeline and filter responses | `src/fft/`, `src/mem/filter_bank*.mem`, `scripts/filter_generation/`, `docs/READMEFFT.md`, `docs/spectrum_interface.md` | Tim |
-| Spectrum display modules | `src/spectrum/`: `log_bands`, `power_to_db`, `floor_select`, `axis_labels`, `sv_axis_labels_log`, `font_rom`, `color_gen`; `playground/` | Ly |
-| Audio output | `src/audio/`, `src/mem/fir_*.mem`, `scripts/make_fir.py`, `sim/tb_fir_simple.v` | Ly |
-| Terminal, video and integration | `src/top/`, `src/terminal/`, `spectrum_view`, `spectrum_frame_buf`, `constraints/`, `scripts/make_splash.py` | Galileo (graph drawing based on Felipe's spectrum display and Ly's `spectrum_top`) |
+- **FFT:** Tim
+- **Spectrum display and audio output:** Liyue
+- **Terminal and text commands:** Felipe and Beabu
+- **Integration:** Felipe (various AI agents were used in integration)
 
 ## VGA Playground
 
