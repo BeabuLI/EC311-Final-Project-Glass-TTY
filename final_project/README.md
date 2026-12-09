@@ -39,7 +39,7 @@ specs.md        what is in the design and how to use it
 ## Who wrote what
 
 - **FFT pipeline:** Tim
-- **Spectrum display and audio output:** Liyue
+- **Spectrum display and audio:** Liyue
 - **Terminal and text commands:** Felipe and Beabu
 - **Integration:** Felipe (various AI agents were used in integration)
 
