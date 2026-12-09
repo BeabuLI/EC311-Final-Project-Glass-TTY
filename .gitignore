@@ -1,0 +1,31 @@
+# Generated projects (recreated from the checked-in Tcl scripts)
+final_project/vivado_project/
+.Xil/
+*.jou
+*.log
+*.str
+*.wdb
+*.vcd
+*.vvp
+*.dcp
+*.bit
+*.ltx
+*.rpt
+xsim.dir/
+
+# Local Python and editor state
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local credentials; no credentials are needed for the HDL build
+.env
+.env.*
+
+# Keep required coefficient, FIR, font, and splash .mem/.hex files tracked.
