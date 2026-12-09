@@ -30,15 +30,15 @@ memories are included; generated Vivado projects and build products are not.
 
 **Terminal**
 
-$
+$$
 \boxed{\text{Keyboard / UART}}
 \longrightarrow \boxed{\text{Terminal}}
 \longrightarrow \boxed{\text{VGA text}}
-$
+$$
 
 **Spectrum** — follow the arrows across the top row, then back along the bottom row.
 
-$
+$$
 \begin{array}{ccccccc}
 \boxed{\text{PDM mic}} & \longrightarrow &
 \boxed{\text{PCM capture}} & \longrightarrow &
@@ -50,16 +50,16 @@ $
 \boxed{\substack{\text{Original / filtered}\\\text{256-band powers}}} & \longleftarrow &
 \boxed{\text{Complex filter}}
 \end{array}
-$
+$$
 
 **Audio playback**
 
-$
+$$
 \boxed{\text{PDM mic}}
 \longrightarrow \boxed{\text{Separate PCM capture}}
 \longrightarrow \boxed{\substack{\text{FIR / raw}\\\text{selection}}}
 \longrightarrow \boxed{\substack{\text{Gain + sigma-delta}\\\text{Audio jack}}}
-$
+$$
 
 The FFT path produces frequency-band powers, not reconstructed audio. The
 separate playback path supplies the audio jack; raw mode bypasses the FIR output.
