@@ -2,6 +2,9 @@
 
 Minimal FPGA test for the CRT composite project.
 
+# Video Link
+https://youtu.be/rkn2PcF931s
+
 ## What this proves
 
 1. Bytes from a **USB–UART** keyboard/PC path are received  
