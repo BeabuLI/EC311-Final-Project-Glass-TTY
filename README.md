@@ -6,10 +6,10 @@ high-pass and bass filtering, and plays raw or filtered microphone audio.
 # Video Link
 https://youtu.be/rkn2PcF931s
 
+## Documentation
+
 **Navigation:** [Quick start](#quick-start) · [Signal flow](#signal-flow) ·
 [Using it](#using-it) · [Layout](#layout) · [Authors](#who-wrote-what)
-
-## Documentation
 
 - [Build and program](final_project/BUILD.md): prerequisites, Vivado setup, bitstream, board programming and generated data.
 - [Technical reference](final_project/specs.md): modules, pins, FFT interfaces, frequency mapping and custom filter formats.
