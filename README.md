@@ -61,7 +61,6 @@ $$
 \boxed{\text{PDM mic}}
 \longrightarrow \boxed{\text{Separate PCM capture}}
 \longrightarrow \boxed{\substack{\text{FIR / raw}\\\text{selection}}}
-\longrightarrow \boxed{\substack{\text{Gain + sigma-delta}\\\text{Audio jack}}}
 $$
 
 The FFT path produces frequency-band powers, not reconstructed audio. The
