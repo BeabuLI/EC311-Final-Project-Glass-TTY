@@ -1,103 +1,137 @@
-# TTY test — UART keyboard → text → NTSC → DAC
+# Glass TTY: terminal and live audio spectrum
 
-Minimal FPGA test for the CRT composite project.
+A VGA text terminal accepts USB keyboard or serial input, displays the onboard microphone's spectrum, provides low-pass,
+high-pass and bass filtering, and plays raw or filtered microphone audio.
 
 # Video Link
 https://youtu.be/rkn2PcF931s
 
-## What this proves
+## Documentation
 
-1. Bytes from a **USB–UART** keyboard/PC path are received  
-2. A **40×25** text buffer + cursor updates  
-3. Glyphs are scanned with **progressive NTSC timing**  
-4. Sync / blank / white levels are driven as **DAC codes** (and optional resistor pins)
+**Navigation:** [Quick start](#quick-start) · [Signal flow](#signal-flow) ·
+[Using it](#using-it) · [Layout](#layout) · [Authors](#who-wrote-what)
 
+- [Build and program](final_project/BUILD.md): prerequisites, Vivado setup, bitstream, board programming and generated data.
+- [Technical reference](final_project/specs.md): modules, pins, FFT interfaces, frequency mapping and custom filter formats.
+- [Testing and waveforms](final_project/docs/verification.md): commands, coverage, expected signals and results, and limitations.
+
+## Quick start
+
+With Vivado 2026.1 and Artix-7 device support installed, run from the repository root:
+
+```powershell
+cd final_project
+vivado -mode batch -source scripts/create_project.tcl
 ```
-[USB-UART] --rx--> uart_rx --> terminal (text RAM)
-                                   |
-                              font_rom (8x8)
-                                   |
-                            ntsc_timing (240p)
-                                   |
-                            composite_dac --> external DAC / RCA
-```
 
-## Technique sources
+Open the generated project, choose **Generate Bitstream**, and follow the
+[programming instructions](final_project/BUILD.md#program-the-board).
+The hardware top is **nexys_a7_main_top**. Required coefficient, FIR, font and splash
+memories are included; generated Vivado projects and build products are not.
 
-| Piece | Borrowed from |
+## Signal flow
+
+**Terminal**
+
+$$
+\boxed{\text{Keyboard / UART}}
+\longrightarrow \boxed{\text{Terminal}}
+\longrightarrow \boxed{\text{VGA text}}
+$$
+
+**Spectrum** — follow the arrows across the top row, then back along the bottom row.
+
+$$
+\begin{array}{ccccccc}
+\boxed{\text{PDM mic}} & \longrightarrow &
+\boxed{\text{PCM capture}} & \longrightarrow &
+\boxed{\text{FIFO}} & \longrightarrow &
+\boxed{\text{512-point FFT}} \\
+&&&&&& \downarrow \\
+\boxed{\text{VGA graph}} & \longleftarrow &
+\boxed{\substack{\text{32 bars}\\\text{dB + frame buffer}}} & \longleftarrow &
+\boxed{\substack{\text{Original / filtered}\\\text{256-band powers}}} & \longleftarrow &
+\boxed{\text{Complex filter}}
+\end{array}
+$$
+
+**Audio playback**
+
+$$
+\boxed{\text{PDM mic}}
+\longrightarrow \boxed{\text{Separate PCM capture}}
+\longrightarrow \boxed{\substack{\text{FIR / raw}\\\text{selection}}}
+\longrightarrow \boxed{\substack{\text{Gain + sigma-delta}\\\text{Audio jack}}}
+$$
+
+The FFT path produces frequency-band powers, not reconstructed audio. The
+separate playback path supplies the audio jack; raw mode bypasses the FIR output.
+Terminal commands control filtering and source selection for both paths.
+
+## Using it
+
+**Boot:** splash image and a short chime for 8 s, then the terminal. Keys typed during the splash are ignored.
+
+**Typing:** USB keyboard in the USB HOST port, or a serial terminal at 115200 8N1 on the PROG USB port.
+32×20 characters; insert, backspace and arrow keys work.
+
+**Commands** (alone on a line, any case, then Enter):
+
+| Command | Does |
 |---|---|
-| Progressive NTSC counters + resistor levels | [agg23/fpga-compositevideo](https://github.com/agg23/fpga-compositevideo), [Lushay composite](https://learn.lushaylabs.com/tang-nano-9k-composite-video/) |
-| UART RX mid-bit sample FSM | [Lushay uart.v](https://github.com/lushaylabs/tangnano9k-series-examples/tree/master/uart) |
-| Char cell → font → pixels | [Lushay screen_text](https://github.com/lushaylabs/tangnano9k-series-examples/tree/master/screen_text) + Apple‑1 VT *idea* (not gate-level clone) |
+| `clear` | wipe the screen |
+| `graph` | spectrum window in the bottom 3/4 (Ctrl+F closes it) |
+| `full` / `win` | full-screen spectrum / back to the window |
+| `lp` / `hp` | 2 kHz low-pass / high-pass filter (graph and audio) |
+| `bass` | 250 Hz low-pass filter (graph and audio); `lp` or `hp` turns it off |
+| `raw` / `filt` | unfiltered / filtered (graph and audio) |
+| `log` / `lin` | quarter-octave bars, 31 Hz–8 kHz / linear 250 Hz bars, 0–8 kHz |
+| `sound` / `mute` | microphone playback on the audio jack on / off |
+| `xaviersobased` | prints `yuuuh` (easter egg) |
 
-## Keyboard = USB-UART (not USB HID)
+Defaults: low-pass, filtered, windowed graph, linear view, sound off.
+In both views the bars are a rainbow from left to right, the border and labels blue, and the x-axis red.
 
-FPGA boards almost never speak USB keyboard HID without a host stack. For this test, plug:
+**Switches: dB floor** (the power shown as bar height 0; the highest switch that is on wins):
 
-- board USB-UART, or  
-- FTDI / CP2102 breakout → FPGA `uart_rx`
+| Switch | Floor | |
+|---|---|---|
+| none | 120 | most sensitive |
+| SW11 | 140 | |
+| SW12 | 160 | |
+| SW13 | 180 | |
+| SW14 | 200 | |
+| SW15 | 220 | least sensitive |
 
-Type in a serial terminal at **115200 8N1**. That *is* the keyboard path for the demo.
+Each step is about 7.5 dB. Pick the lowest floor at which a quiet room shows bars near zero.
+SW0 is connected but unused (the `lp`/`hp`/`bass` commands replaced it).
 
-## DAC hookup
+**LEDs:** LED0–4 cursor column, LED5 blinks about once a second while FFT frames arrive (solid on = FFT error: FIFO overrun or frame error; CPU_RESET clears it), LED6 high-pass (off while `bass` is on),
+LED7 filtered, LED8 sound on, LED9–10 cursor row, LED11 log view, LED12 keyboard byte,
+LED13 UART byte, LED14 graph window, LED15 full screen.
 
-| Port | Use |
-|---|---|
-| `dac_code[7:0]` | Parallel value into your composite DAC (0=sync, ~76=blank/black, 255=white) |
-| `dac_r270/330/470` | Optional Lushay-style resistor ladder if you are not using an IC DAC yet |
+**Reset:** CPU_RESET or BTNC (the splash doesn't replay).
 
-Wire DAC analog out → RCA center; GND → shield.
+**CRT position:** `H_SHIFT` in [nexys_a7_main_top.v](final_project/src/top/nexys_a7_main_top.v) moves the whole picture right (default 16 px, max about 28).
 
-## Clock
+## Layout
 
-Default RTL assumes **~27 MHz** (`CYCLES_PER_LINE=1718`). If your board clock is 100 MHz, either:
-
-- PLL / divide down to ~27 MHz, or  
-- retune `CYCLES_*` in `ntsc_timing` / `tty_top`
-
-`CLK_HZ` / `BAUD` on `uart_rx` must match the real clock.
-
-## Simulate
-
-```bash
-chmod +x tty_test/sim/run_tb.sh
-./tty_test/sim/run_tb.sh
+```text
+final_project/
+  src/                     production HDL and required memory files
+  constraints/             board pin and timing constraints
+  sim/                     VGA, terminal, FIR and bar-grouping tests
+    fft/                   FFT regressions, vectors and waveform examples
+  scripts/                 project creation and data generators
+    filter_generation/     coefficients and independent DFT references
+    verification/          Vivado and Windows simulation runners
+  docs/                    testing guide and reference screen images
+  playground/              standalone VGA experiments (not in the main build)
 ```
 
-Expect: `PASS tty_test: UART->text RAM->NTSC DAC path ok ...`
+## Who wrote what
 
-## Files
-
-```
-tty_test/
-  rtl/
-    tty_top.v          top
-    uart_rx.v          serial RX
-    terminal.v         40x25 + cursor
-    font_rom.v         $readmemh font8x8.hex
-    font8x8.hex        ASCII 32-127 glyphs
-    text_pixel.v       rasterize cells
-    ntsc_timing.v      240p NTSC
-    composite_dac.v    levels
-  sim/
-    tb_tty.v           self-check
-    run_tb.sh
-```
-
-## Vivado / Nexys A7
-
-Board files are under `vivado/`:
-
-- Top: `rtl/nexys_a7_top.v`
-- XDC: `vivado/nexys_a7_tty.xdc`
-- Steps: `vivado/VIVADO.md`
-- Or: `cd vivado && source create_project.tcl` in Vivado
-
-## Out of scope (on purpose)
-
-USB HID host, colorburst/green chroma, soft CPU, scrolling history.
-
-## VGA variant
-
-`rtl/nexys_a7_vga_top.v` + `vivado/nexys_a7_vga.xdc`: 640×480@60 VGA out for a
-VGA→HDMI→composite converter chain. See `vivado/VIVADO.md`.
+- **FFT pipeline:** Tim
+- **Spectrum display and audio:** Liyue
+- **Terminal and text commands:** Felipe and Beabu
+- **Integration:** Felipe (various AI agents were used in integration)
