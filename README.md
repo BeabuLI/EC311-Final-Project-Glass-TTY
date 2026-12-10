@@ -4,7 +4,7 @@ A VGA text terminal accepts USB keyboard or serial input, displays the onboard m
 high-pass and bass filtering, and plays raw or filtered microphone audio.
 
 # Team Members
-Beabu Ibaakeem, Felipe Chiara, Timothy Wright, Liyue Yan
+Beabu Ibaakee, Felipe Chiara, Timothy Wright, Liyue Yan
 
 
 # Video Link
