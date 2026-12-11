@@ -152,6 +152,8 @@ final_project/
   - Restructured the folder layout, the Vivado Tcl script, the constraints and the sim scripts.
   - Connected display, audio, FFT, and the terminal
   - Wrote the preliminary README and the slide deck.
+- Terminal and VGA
+  - AI wrote most of the keyboard decoder, terminal editor, command parser, and VGA text renderer from the project specifications. It also wrote the splash ROM tools and terminal testbenches and adapted the spectrum display to share the terminal’s VGA timing.
 
 ### What AI helped with
 - Display and Audio
@@ -164,6 +166,8 @@ final_project/
   - Microphone capture and buffer logic design
   - Debugged register, wire, and buffer logic between modules
   - Wrote overly verbose sections of code in modules (think regs, wires, inputs, outputs already instantiated in other modules)
+- Terminal and VGA
+  - AI suggested a known-good VGA test pattern to isolate video faults and activity LEDs to check whether keyboard and UART bytes reached the FPGA.
 
 ### What is done without AI
 - Display and Audio
@@ -176,6 +180,8 @@ final_project/
   - Ideation and math for microphone input sample type (think Nyquist theorem) 
   - Core filter logic
   - Use and configuration of AMD's FFT module
+- Terminal and VGA
+  - Checked the Motorola CRT pinout and sync with an Arduino, selected the VGA → HDMI → composite video chain, designed the TTY-DOS splash screen, and specified text editing and command behavior.
 
 ## Verification
 
@@ -186,6 +192,8 @@ final_project/
   - For FIR: A testbench generated completely by human is used to test the module. Each line of the FIR module is also examined.
   - For display: basic structure tested using visual examination on VGA playground.
   - Different AI agents were used for crosschecking.
+- Terminal and VGA
+  - Checked text memory, cursor movement, commands, and VGA timing in simulation. Tested the video chain one stage at a time and verified the fixes for clipped text and the missing graph border on the CRT.
 
 - Overall integration
   - We have manually tested all the use cases.
