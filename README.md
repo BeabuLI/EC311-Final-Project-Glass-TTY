@@ -141,13 +141,35 @@ final_project/
 
 ## AI Attribution
 
-* What AI did. AI is used in the final integration: the folder layout, the Vivado Tcl script, the constraints and the sim scripts. It also connected display, audio, FFT, and the terminal, and wrote the preliminary README and the slide deck.
+### What AI did.
+- FFT pipeline
+  - Generated Python scripts for filter generation.
+  - Generation of TCL and ps1 files
+  - Generation of FFT README files (Human-read and verified)
 
-* What AI helped with. AI helped with building the FIR audio filter, the log/linear band grouping and the log-axis labels. It also help with the idea of using switch to set the floor for decibel calculation.
+AI was used in the final integration: the folder layout, the Vivado Tcl script, the constraints and the sim scripts. It also connected display, audio, FFT, and the terminal, and wrote the preliminary README and the slide deck.
 
-* What is done without AI: The original spectrum display modules (mostly done in VGA playground) and some simple verification files. The design architecture and rules are set without AI. 
+### What AI helped with. AI helped with building the FIR audio filter, the log/linear band grouping and the log-axis labels. It also help with the idea of using switch to set the floor for decibel calculation.
+- FFT pipeline
+  - Assist in optimal module pathway (Through conversation)
+  - Assist in optimizing and modularizing testbenches
+  - Microphone capture and buffer logic design
+  - Debugged register, wire, and buffer logic between modules
+  - Wrote overly verbose sections of code in modules (think regs, wires, inputs, outputs already instantiated in other modules)
+
+### What is done without AI: The original spectrum display modules (mostly done in VGA playground) and some simple verification files. The design architecture and rules are set without AI.
+- FFT Pipeline
+  - Ideation and math of using FFT and filters for signal processing (core signal math)
+  - Ideation of testbench types
+  - Ideation and math for microphone input sample type (think Nyquist theorem) 
+  - Core filter logic
+  - Use and configuration of AMD's FFT module
 
 ## Verification
+
+- FFT Pipeline
+  - Designed with multiple verification variables to verify output
+  - Testbenches can be run in real time, allowing us to view raw and filtered data spectrum directly
 
 * For FIR: A testbench generated completely by human is used to test the module. Each line of the FIR module is also examined.
 * For anything related to display: all tested using visual examination on VGA playground.
