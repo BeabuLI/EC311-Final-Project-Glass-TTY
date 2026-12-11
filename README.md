@@ -138,3 +138,17 @@ final_project/
 - **Spectrum display and audio:** Liyue
 - **Terminal and text commands:** Felipe and Beabu
 - **Integration:** Felipe (various AI agents were used in integration)
+
+## AI Attribution: 
+
+* What AI did. AI is used in the final integration: the folder layout, the Vivado Tcl script, the constraints and the sim scripts. It also connected display, audio, FFT, and the terminal, and wrote the preliminary README and the slide deck.
+
+* What AI helped with. AI helped with building the FIR audio filter, the log/linear band grouping and the log-axis labels. It also help with the idea of using switch to set the floor for decibel calculation.
+
+* What is done without AI: The original spectrum display modules (mostly done in VGA playground) and some simple verification files. The design architecture and rules are set without AI. 
+
+## Verification: 
+
+* For FIR: A testbench generated completely by human is used to test the module. Each line of the FIR module is also examined.
+* For anything related to display: all tested using visual examination on VGA playground.
+* Overall integration: we have manually tested all the use cases.
