@@ -146,6 +146,8 @@ final_project/
   - Generated Python scripts for filter generation.
   - Generation of TCL and ps1 files
   - Generation of FFT README files (Human-read and verified)
+- Display and Audio
+  - Built the FIR audio filter (verified independently)
 - Final integration
   - Restructured the folder layout, the Vivado Tcl script, the constraints and the sim scripts.
   - Connected display, audio, FFT, and the terminal
@@ -153,7 +155,7 @@ final_project/
 
 ### What AI helped with
 - Display and Audio
-  - Built the FIR audio filter, the log/linear band grouping and the log-axis labels.
+  - Built the log/linear band grouping and the log-axis labels.
   - Developed the idea of using switch to set the floor for decibel calculation.
   - Debugging.
 - FFT pipeline
