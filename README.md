@@ -182,7 +182,7 @@ final_project/
   - Testbenches can be run in real time, allowing us to view raw and filtered data spectrum directly
 - Display and Audio
   - For FIR: A testbench generated completely by human is used to test the module. Each line of the FIR module is also examined.
-  - For anything related to display: all tested using visual examination on VGA playground.
+  - For display: basic structure tested using visual examination on VGA playground.
   - Different AI agents were used for crosschecking.
 
 - Overall integration
