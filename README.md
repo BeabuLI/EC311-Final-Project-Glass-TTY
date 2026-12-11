@@ -141,15 +141,21 @@ final_project/
 
 ## AI Attribution
 
-### What AI did.
+### What AI did
 - FFT pipeline
   - Generated Python scripts for filter generation.
   - Generation of TCL and ps1 files
   - Generation of FFT README files (Human-read and verified)
+- Final integration
+  - Restructured the folder layout, the Vivado Tcl script, the constraints and the sim scripts.
+  - Connected display, audio, FFT, and the terminal
+  - Wrote the preliminary README and the slide deck.
 
-AI was used in the final integration: the folder layout, the Vivado Tcl script, the constraints and the sim scripts. It also connected display, audio, FFT, and the terminal, and wrote the preliminary README and the slide deck.
-
-### What AI helped with. AI helped with building the FIR audio filter, the log/linear band grouping and the log-axis labels. It also help with the idea of using switch to set the floor for decibel calculation.
+### What AI helped with
+- Display and Audio
+  - Built the FIR audio filter, the log/linear band grouping and the log-axis labels.
+  - Developed the idea of using switch to set the floor for decibel calculation.
+  - Debugging.
 - FFT pipeline
   - Assist in optimal module pathway (Through conversation)
   - Assist in optimizing and modularizing testbenches
@@ -157,7 +163,11 @@ AI was used in the final integration: the folder layout, the Vivado Tcl script, 
   - Debugged register, wire, and buffer logic between modules
   - Wrote overly verbose sections of code in modules (think regs, wires, inputs, outputs already instantiated in other modules)
 
-### What is done without AI: The original spectrum display modules (mostly done in VGA playground) and some simple verification files. The design architecture and rules are set without AI.
+### What is done without AI
+- Display and Audio
+  - The original spectrum display modules (mostly done in VGA playground)
+  - Some simple verification files.
+  - The design architecture and rules are set without AI.
 - FFT Pipeline
   - Ideation and math of using FFT and filters for signal processing (core signal math)
   - Ideation of testbench types
@@ -170,7 +180,10 @@ AI was used in the final integration: the folder layout, the Vivado Tcl script, 
 - FFT Pipeline
   - Designed with multiple verification variables to verify output
   - Testbenches can be run in real time, allowing us to view raw and filtered data spectrum directly
+- Display and Audio
+  - For FIR: A testbench generated completely by human is used to test the module. Each line of the FIR module is also examined.
+  - For anything related to display: all tested using visual examination on VGA playground.
+  - Different AI agents were used for crosschecking.
 
-* For FIR: A testbench generated completely by human is used to test the module. Each line of the FIR module is also examined.
-* For anything related to display: all tested using visual examination on VGA playground.
-* Overall integration: we have manually tested all the use cases.
+- Overall integration
+  - We have manually tested all the use cases.
