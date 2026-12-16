@@ -9,6 +9,8 @@ Beabu Ibaakee, Felipe Chiara, Timothy Wright, Liyue Yan
 
 # Video Link
 https://youtu.be/rkn2PcF931s
+# Google Drive Link
+https://drive.google.com/file/d/1CfiHw7rnjZ-QxSFxPpMx4n5AhzJ3QNWp/view?usp=sharing
 
 ## Documentation
 
